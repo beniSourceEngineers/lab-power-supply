@@ -13,6 +13,10 @@ PC tool for the CPU2 SCI protocol in [`doc/sci_protocol.md`](../../doc/sci_proto
 - Polling of the measurement keys at a fixed interval.
 - Built-in simulator (`<simulator>` port) that answers like CPU2, for trying
   the tool without hardware.
+- Transient recorder ([`doc/transient_recorder.md`](../../doc/transient_recorder.md)):
+  Start/Abort, upload of the frozen buffer with progress, plot per channel,
+  CSV export (`recording_<date>_<time>.csv` in the working folder). Over SCI
+  at 115200 baud an upload of 2 × 10000 samples takes about 20 s.
 
 ## Run
 
@@ -40,6 +44,7 @@ uv run pytest
 | `src/labpsu_sci/protocol.py` | Frame, commands, keys, value encoding, frame assembler (sliding window, §7.2) |
 | `src/labpsu_sci/transport.py` | Serial link thread: one request at a time, waits for the matching response |
 | `src/labpsu_sci/simulator.py` | Simulated CPU2 behind a `serial.Serial`-like interface |
+| `src/labpsu_sci/recorder.py` | Transient recorder client (start, state, upload, scaling, CSV), transport independent |
 | `src/labpsu_sci/gui.py` | Dear PyGui front end |
 
 When keys or commands change in `doc/sci_protocol.md`, update `KEYS` /

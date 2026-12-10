@@ -58,8 +58,26 @@ KEYS = (
     KeyDef(0x0101, "VOLTAGE_MEASURED", False, ValueType.FLOAT32, "V"),
     KeyDef(0x0102, "CURRENT_MEASURED", False, ValueType.FLOAT32, "A"),
     KeyDef(0x0103, "STATUS", False, ValueType.UINT32, "", "bit field"),
+    # Transient recorder, doc/transient_recorder.md §3.1
+    KeyDef(0x0010, "REC_CONTROL", True, ValueType.UINT32, "", "1 = START, 2 = ABORT"),
+    KeyDef(0x0011, "REC_READ_OFFSET", True, ValueType.UINT32, "", "word offset for REC_DATA, even"),
+    KeyDef(0x0110, "REC_STATE", False, ValueType.UINT32, "", "0 IDLE, 1 RECORDING, 2 DONE"),
+    KeyDef(0x0111, "REC_SAMPLE_COUNT", False, ValueType.UINT32, "", "samples per channel recorded"),
+    KeyDef(0x0112, "REC_NUM_CHANNELS", False, ValueType.UINT32),
+    KeyDef(0x0113, "REC_DEPTH", False, ValueType.UINT32, "", "samples per channel"),
+    KeyDef(0x0114, "REC_SAMPLE_PERIOD", False, ValueType.FLOAT32, "s"),
+    KeyDef(0x0115, "REC_STORAGE_TYPE", False, ValueType.UINT32, "", "0 = int16, 1 = single"),
 )
-KEYS_BY_CODE = {k.code: k for k in KEYS}
+# Keys the protocol knows but the key table does not show: per-channel full
+# scale and the data key (reading it advances REC_READ_OFFSET).
+REC_FULL_SCALE_BASE = 0x0118
+REC_MAX_CHANNELS = 8
+REC_DATA = 0x0120
+HIDDEN_KEYS = tuple(
+    KeyDef(REC_FULL_SCALE_BASE + c, f"REC_FULL_SCALE_{c}", False, ValueType.FLOAT32)
+    for c in range(REC_MAX_CHANNELS)
+) + (KeyDef(REC_DATA, "REC_DATA", False, ValueType.UINT32, "", "two raw buffer words"),)
+KEYS_BY_CODE = {k.code: k for k in KEYS + HIDDEN_KEYS}
 
 NACK_ERRORS = {
     1: "Unknown command",
@@ -67,6 +85,7 @@ NACK_ERRORS = {
     3: "Key is read-only",
     4: "Value out of range",
     5: "Not allowed in current state",
+    6: "Recorder buffer not readable (not in GSx RAM)",
 }
 
 
