@@ -61,7 +61,8 @@ Mask parameters (not tunable, they size the buffer):
 | `NumChannels` | 2 | `N`, 1..8 |
 | `Depth` | 10000 | Samples per channel |
 | `Decimation` | 1 | Record every k-th call (longer window, same memory) |
-| `FullScale` | `[50 20]` | Physical value per channel that maps to int16 32767 |
+| `StorageType` | `int16` | `int16` (1 word, scaled by `FullScale`) or `single` (2 words, IEEE float) |
+| `FullScale` | `[50 20]` | Physical value per channel that maps to int16 32767 (int16 only) |
 | `CallPeriod` | `VoltageControl_ts` | Period of the calling ISR, s (only for metadata) |
 
 Window length = `Depth * Decimation * CallPeriod` = 10000 × 1 × 100 µs = 1.0 s.
@@ -104,20 +105,25 @@ RAM does not start a recording.
 TrecStatus                          (words)
   state        uint16                1
   numChannels  uint16                1
+  storageType  uint16                1   0 = int16, 1 = single
   sampleCount  uint32                2   samples per channel recorded so far
   depth        uint32                2
   samplePeriod single                2   s, = CallPeriod * Decimation
   fullScale    single[8]            16   per channel, unused entries 0
   chunkBegin   uint32                2   word offset of chunk, 0xFFFFFFFF = none
-  chunk        int16[64]            64
+  chunk        uint16[64]           64   raw buffer words
   chunkEnd     uint32                2   same as chunkBegin when consistent
                                    ---
-                                    92 words
+                                    93 words (+1 alignment)
 ```
 
-- Buffer layout: interleaved, word `i*N + c` = sample `i` of channel `c`.
-  Physical value = `raw / 32767 * fullScale[c]`. Values are saturated to
-  ±32767.
+- Buffer layout: interleaved by sample, value `i*N + c` = sample `i` of
+  channel `c`; the buffer and the chunk are raw 16-bit words.
+  - int16: one word per value. Physical value = `raw / 32767 * fullScale[c]`,
+    saturated to ±32767.
+  - single: two words per value, low word first (IEEE float32 little-endian,
+    as on the C28x and the host). Offsets are in words, so a 64-word chunk
+    holds 32 values.
 - The ISR copies a chunk only in DONE and only when `readOffset` changes, so
   at most one 64-word copy per IPC period.
 - **Consistency:** the chunk is written by the ISR and read by the lower
@@ -138,9 +144,13 @@ TrecStatus                          (words)
 - `N * Depth` must be ≤ 32767: on the C28x `int` has 16 bits and the
   generated code indexes the buffer with it. The mask checks this. A larger
   buffer needs a custom linker file anyway (and the GSx variant of §1).
-- **[OPEN]** int16 with a full scale per channel halves the memory compared
-  with `single`. The ADC has 12 bits, so int16 loses nothing for measured
-  signals. Is this resolution enough for controller internals?
+- Storage type per instance. int16 with a full scale per channel halves the
+  memory compared with `single`; the ADC has 12 bits, so int16 loses nothing
+  for measured signals. `single` stores the values unchanged (no full scale
+  to choose) but needs 2 words per value: with the default linker file
+  2 channels fit for 0.5 s at 10 kHz, or 1 s with Decimation 2.
+  **[OPEN]** Which one for the voltage loop instance (int16 for now), or a
+  custom linker file that gives CPU1 more GSx RAM for single at 1 s / 10 kHz.
 - ISR load per call: N float→int16 conversions (scale, clamp, round) and
   stores, plus copying the status bus (incl. the 64-word chunk) to the block
   output. The chunk copy (64 words) runs
@@ -163,8 +173,9 @@ use the same entries.
 | `0x0112` | REC_NUM_CHANNELS | R | uint32 | N |
 | `0x0113` | REC_DEPTH | R | uint32 | Samples per channel |
 | `0x0114` | REC_SAMPLE_PERIOD | R | float32 | s |
+| `0x0115` | REC_STORAGE_TYPE | R | uint32 | 0 = int16, 1 = single |
 | `0x0118`..`0x011F` | REC_FULL_SCALE_0..7 | R | float32 | Full scale of channel 0..7 |
-| `0x0120` | REC_DATA | R | uint32 | Two buffer words at REC_READ_OFFSET (low half = word k, high half = word k+1, each int16). Advances REC_READ_OFFSET by 2. |
+| `0x0120` | REC_DATA | R | uint32 | Two raw buffer words at REC_READ_OFFSET (low half = word k, high half = word k+1). int16 storage: two values; single storage: one float32 value. Advances REC_READ_OFFSET by 2. |
 
 New NACK codes: 5 = not allowed in this state (REC_DATA while not DONE),
 6 = **busy, retry** (the chunk for this offset is not on CPU2 yet; CPU2 has
@@ -187,14 +198,15 @@ Manufacturer-specific objects, same meaning as the SCI keys:
 | 0x2200 | 4 | NumChannels | UNSIGNED16 | ro |
 | 0x2200 | 5 | Depth | UNSIGNED32 | ro |
 | 0x2200 | 6 | SamplePeriod | REAL32 | ro |
+| 0x2200 | 7 | StorageType | UNSIGNED16 | ro |
 | 0x2201 | 1..8 | FullScale | REAL32 | ro |
 | 0x2202 | 0 | Data | DOMAIN | ro, SDO block upload |
 
 - START = SDO download of 1 to 0x2200:1 (or an RPDO, if the trigger must be
   time-exact with other nodes **[OPEN]**).
 - State in a TPDO on change, so the host does not need to poll.
-- Data: one SDO **block upload** of the whole buffer (`N * Depth * 2` bytes,
-  int16 little-endian, interleaved). The stack's domain read callback pulls
+- Data: one SDO **block upload** of the whole buffer (`N * Depth * 2` bytes
+  for int16, `N * Depth * 4` bytes for single, little-endian, interleaved). The stack's domain read callback pulls
   64-word chunks through the same `readOffset`/`chunk` mechanism. Expected
   ~30–50 KB/s at 1 Mbit/s, i.e. about 1 s for 40 KB.
 
@@ -237,10 +249,14 @@ Same interface, so the host and CPU2 do not care which project runs:
 
 ## 7. Open points (summary)
 
-1. Chunk over IPC (proposed) vs. direct GSx read by CPU2.
-2. int16 + full scale (proposed) vs. `single` storage.
-3. Pre-trigger and internal triggers (later).
-4. Time-exact start via RPDO/SYNC on CANopen.
+1. Storage type of the voltage loop instance: int16 at 1 s (now), single at
+   0.5 s, single at 1 s with Decimation 2, or single at 1 s / 10 kHz with a
+   custom linker file (§2.4).
+2. Pre-trigger and internal triggers (later).
+3. Time-exact start via RPDO/SYNC on CANopen.
+
+Decided (2026-12-10): chunks over the IPC blocks (§1), the direct GSx read
+is not pursued for now. The block supports int16 and single storage.
 
 Decided (2026-12-10): voltage loop instance records Vout and the current
 reference (§5); SCI upload speed (~20 s for 1 s of data) is acceptable.

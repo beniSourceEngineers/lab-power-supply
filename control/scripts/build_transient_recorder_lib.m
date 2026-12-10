@@ -56,19 +56,22 @@ m.addParameter('Name', 'Depth', 'Prompt', 'Samples per channel', ...
     'Value', '10000', 'Evaluate', 'on', 'Tunable', 'off');
 m.addParameter('Name', 'Decimation', 'Prompt', 'Record every k-th call', ...
     'Value', '1', 'Evaluate', 'on', 'Tunable', 'off');
-m.addParameter('Name', 'FullScale', 'Prompt', 'Full scale per channel (value of int16 32767)', ...
+m.addParameter('Name', 'StorageType', 'Prompt', 'Storage type', 'Type', 'popup', ...
+    'TypeOptions', {'int16', 'single'}, 'Value', 'int16', 'Evaluate', 'off', 'Tunable', 'off');
+m.addParameter('Name', 'FullScale', 'Prompt', 'Full scale per channel (value of int16 32767, int16 only)', ...
     'Value', '[50 20]', 'Evaluate', 'on', 'Tunable', 'off');
 m.addParameter('Name', 'CallPeriod', 'Prompt', 'Period of the calling ISR (s)', ...
     'Value', '1e-4', 'Evaluate', 'on', 'Tunable', 'off');
 m.Initialization = sprintf([ ...
+    'WordsPerValue = 1 + strcmp(StorageType, ''single'');  % used by trecStep\n' ...
     'assert(NumChannels >= 1 && NumChannels <= 8 && NumChannels == fix(NumChannels), ''Transient Recorder: NumChannels must be 1..8'');\n' ...
     'assert(Depth >= 1 && Depth == fix(Depth), ''Transient Recorder: Depth must be a positive integer'');\n' ...
-    'assert(NumChannels * Depth <= 32767, ''Transient Recorder: NumChannels * Depth must be <= 32767 (C28x: array index is a 16-bit int)'');\n' ...
+    'assert(NumChannels * Depth * WordsPerValue <= 32767, ''Transient Recorder: buffer must be <= 32767 words (C28x: array index is a 16-bit int)'');\n' ...
     'assert(Decimation >= 1 && Decimation <= 65535 && Decimation == fix(Decimation), ''Transient Recorder: Decimation must be 1..65535'');\n' ...
     'assert(numel(FullScale) == NumChannels && all(FullScale > 0), ''Transient Recorder: FullScale needs NumChannels positive values'');\n' ...
     'assert(CallPeriod > 0, ''Transient Recorder: CallPeriod must be > 0'');']);
 m.Display = sprintf([ ...
-    'disp(sprintf(''Transient Recorder\\n%%d ch x %%d\\n%%.3g s'', NumChannels, Depth, Depth*Decimation*CallPeriod));\n' ...
+    'disp(sprintf(''Transient Recorder\\n%%d ch x %%d %%s\\n%%.3g s'', NumChannels, Depth, StorageType, Depth*Decimation*CallPeriod));\n' ...
     'port_label(''input'', 1, ''signals''); port_label(''input'', 2, ''command''); port_label(''output'', 1, ''status'');']);
 set_param(blk, 'BackgroundColor', 'lightBlue');
 
@@ -95,7 +98,7 @@ cmd.DataType = 'Bus: TrecCommand';
 status = chart.find('Name', 'status');
 status.DataType = 'Bus: TrecStatus';
 
-names = {'NumChannels', 'Depth', 'Decimation', 'FullScale', 'CallPeriod'};
+names = {'NumChannels', 'Depth', 'Decimation', 'FullScale', 'CallPeriod', 'WordsPerValue'};
 for k = 1:numel(names)
     d = chart.find('Name', names{k});
     d.Scope = 'Parameter';
@@ -105,30 +108,33 @@ end
 
 function s = chartScript()
 s = strjoin({ ...
-'function status = trecStep(x, command, NumChannels, Depth, Decimation, FullScale, CallPeriod)'
+'function status = trecStep(x, command, NumChannels, Depth, Decimation, FullScale, CallPeriod, WordsPerValue)'
 '%#codegen'
 '% Transient recorder, see doc/transient_recorder.md.'
 '% Runs in the ISR that computes x. States: 0 IDLE, 1 RECORDING, 2 DONE.'
-'% Buffer: int16, interleaved, word i*N + c = sample i of channel c.'
+'% Buffer: 16-bit words, interleaved by sample: value i*N + c = sample i of'
+'% channel c. WordsPerValue 1: int16 scaled by FullScale. WordsPerValue 2:'
+'% IEEE single, low word first (C28x and host are little-endian).'
 '% Parameters are not tunable: they size the buffer and fold to constants.'
 ''
 'CHUNK = 64;'
 'NONE = uint32(4294967295);'
 'nCh = uint32(NumChannels);'
-'total = uint32(NumChannels * Depth);'
+'W = uint32(WordsPerValue);'
+'total = uint32(NumChannels * Depth * WordsPerValue);   % words'
 'gain = single(32767 ./ FullScale(:));       % constant, computed at build time'
 'fullScale8 = zeros(8, 1, ''single'');'
 'fullScale8(1:NumChannels) = single(FullScale(:));'
 ''
 'persistent buf state count decim lastSeq served chunk'
 'if isempty(buf)'
-'    buf = zeros(NumChannels * Depth, 1, ''int16'');'
+'    buf = zeros(NumChannels * Depth * WordsPerValue, 1, ''uint16'');'
 '    state = uint16(0);'
 '    count = uint32(0);'
 '    decim = uint16(0);'
 '    lastSeq = command.cmdSeq;   % a command left in message RAM is not executed'
 '    served = NONE;'
-'    chunk = zeros(CHUNK, 1, ''int16'');'
+'    chunk = zeros(CHUNK, 1, ''uint16'');'
 'end'
 ''
 '% Commands: executed once per new cmdSeq.'
@@ -148,10 +154,16 @@ s = strjoin({ ...
 '    decim = decim + uint16(1);'
 '    if decim >= uint16(Decimation)'
 '        decim = uint16(0);'
-'        base = count * nCh;'
+'        base = count * nCh * W;'
 '        for c = 1:NumChannels'
-'            v = min(max(x(c) * gain(c), single(-32767)), single(32767));  % saturate, NaN -> -32767'
-'            buf(base + uint32(c)) = int16(v);   % rounds'
+'            if WordsPerValue == 1'
+'                v = min(max(x(c) * gain(c), single(-32767)), single(32767));  % saturate, NaN -> -32767'
+'                buf(base + uint32(c)) = typecast(int16(v), ''uint16'');   % rounds'
+'            else'
+'                w = typecast(single(x(c)), ''uint16'');'
+'                buf(base + 2 * uint32(c) - 1) = w(1);'
+'                buf(base + 2 * uint32(c)) = w(2);'
+'            end'
 '        end'
 '        count = count + uint32(1);'
 '        if count >= uint32(Depth)'
@@ -170,13 +182,14 @@ s = strjoin({ ...
 '        if idx <= total'
 '            chunk(k) = buf(idx);'
 '        else'
-'            chunk(k) = int16(0);'
+'            chunk(k) = uint16(0);'
 '        end'
 '    end'
 'end'
 ''
 'status.state = state;'
 'status.numChannels = uint16(NumChannels);'
+'status.storageType = uint16(WordsPerValue - 1);   % 0 int16, 1 single'
 'status.sampleCount = count;'
 'status.depth = uint32(Depth);'
 'status.samplePeriod = single(CallPeriod * Decimation);'

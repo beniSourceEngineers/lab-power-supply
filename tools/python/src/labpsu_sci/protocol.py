@@ -66,6 +66,7 @@ KEYS = (
     KeyDef(0x0112, "REC_NUM_CHANNELS", False, ValueType.UINT32),
     KeyDef(0x0113, "REC_DEPTH", False, ValueType.UINT32, "", "samples per channel"),
     KeyDef(0x0114, "REC_SAMPLE_PERIOD", False, ValueType.FLOAT32, "s"),
+    KeyDef(0x0115, "REC_STORAGE_TYPE", False, ValueType.UINT32, "", "0 = int16, 1 = single"),
 )
 # Keys the protocol knows but the key table does not show: per-channel full
 # scale and the data key (reading it advances REC_READ_OFFSET).
@@ -75,7 +76,7 @@ REC_DATA = 0x0120
 HIDDEN_KEYS = tuple(
     KeyDef(REC_FULL_SCALE_BASE + c, f"REC_FULL_SCALE_{c}", False, ValueType.FLOAT32)
     for c in range(REC_MAX_CHANNELS)
-) + (KeyDef(REC_DATA, "REC_DATA", False, ValueType.UINT32, "", "two int16 buffer words"),)
+) + (KeyDef(REC_DATA, "REC_DATA", False, ValueType.UINT32, "", "two raw buffer words"),)
 KEYS_BY_CODE = {k.code: k for k in KEYS + HIDDEN_KEYS}
 
 NACK_ERRORS = {

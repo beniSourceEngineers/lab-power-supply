@@ -313,8 +313,8 @@ class App:
         dpg.delete_item("rec_y", children_only=True)
         t = rec.time
         for c, values in enumerate(rec.channels):
-            dpg.add_line_series(t, list(values), parent="rec_y",
-                                label=f"ch{c} (full scale {rec.info.full_scale[c]:g})")
+            label = f"ch{c}" if rec.info.words_per_value == 2 else f"ch{c} (full scale {rec.info.full_scale[c]:g})"
+            dpg.add_line_series(t, list(values), parent="rec_y", label=label)
         dpg.fit_axis_data("rec_x")
         dpg.fit_axis_data("rec_y")
         self._log("info", f"Recorder: {rec.info.num_channels} x {rec.info.depth} samples, "

@@ -153,7 +153,7 @@ class SimulatedPort:
         if chunk != self._rec_fetched_chunk:
             self._rec_fetched_chunk = chunk  # like CPU2: ask CPU1, answer busy
             return Frame(Command.NACK, REC_DATA, 6)
-        lo, hi = self._rec_words[offset], self._rec_words[offset + 1]
+        lo, hi = self._rec_words[offset], self._rec_words[offset + 1]  # signed int16
         self._params[0x0011] = offset + 2
         return Frame(Command.READ_RESP, REC_DATA, (lo & 0xFFFF) | ((hi & 0xFFFF) << 16))
 
@@ -168,6 +168,8 @@ class SimulatedPort:
             return REC_DEPTH
         if key == 0x0114:
             return encode_value(ValueType.FLOAT32, REC_PERIOD)
+        if key == 0x0115:
+            return 0  # int16 storage
         c = key - REC_FULL_SCALE_BASE
         fs = REC_FULL_SCALE[c] if c < len(REC_FULL_SCALE) else 0.0
         return encode_value(ValueType.FLOAT32, fs)

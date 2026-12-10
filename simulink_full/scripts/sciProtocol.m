@@ -62,11 +62,12 @@ while sciRxTail ~= head && ~txValid
                 case 0x0112u16, respValue = uint32(rec.numChannels);
                 case 0x0113u16, respValue = rec.depth;
                 case 0x0114u16, respValue = typecast(rec.samplePeriod, 'uint32');
+                case 0x0115u16, respValue = uint32(rec.storageType);
                 case {0x0118u16, 0x0119u16, 0x011Au16, 0x011Bu16, ...
                       0x011Cu16, 0x011Du16, 0x011Eu16, 0x011Fu16}
                     respValue = typecast(rec.fullScale(key - 0x0117u16), 'uint32');
                 case 0x0120u16  % REC_DATA: two words at recOffset
-                    total = uint32(rec.numChannels) * rec.depth;
+                    total = uint32(rec.numChannels) * rec.depth * (uint32(rec.storageType) + uint32(1));  % words
                     base = recOffset - mod(recOffset, uint32(64));
                     if rec.state ~= uint16(2)
                         err = uint32(5);  % not DONE
@@ -76,8 +77,8 @@ while sciRxTail ~= head && ~txValid
                         err = uint32(6);  % chunk not here yet, retry
                     else
                         pos = recOffset - base + uint32(1);  % odd, <= 63
-                        lo = typecast(rec.chunk(pos), 'uint16');
-                        hi = typecast(rec.chunk(pos + 1), 'uint16');
+                        lo = rec.chunk(pos);       % raw buffer words
+                        hi = rec.chunk(pos + 1);
                         respValue = bitor(uint32(lo), bitshift(uint32(hi), 16));
                         recOffset = recOffset + uint32(2);
                     end
@@ -126,7 +127,7 @@ while sciRxTail ~= head && ~txValid
                         err = uint32(4);
                     end
                 case {0x0101u16, 0x0102u16, 0x0103u16, 0x0110u16, 0x0111u16, ...
-                      0x0112u16, 0x0113u16, 0x0114u16, 0x0118u16, 0x0119u16, ...
+                      0x0112u16, 0x0113u16, 0x0114u16, 0x0115u16, 0x0118u16, 0x0119u16, ...
                       0x011Au16, 0x011Bu16, 0x011Cu16, 0x011Du16, 0x011Eu16, ...
                       0x011Fu16, 0x0120u16}
                     err = uint32(3);  % read-only

@@ -4,8 +4,13 @@ function test_transient_recorder()
 %   recording, uploads the buffer chunk by chunk like CPU2 does (request an
 %   offset, accept the chunk when chunkBegin == chunkEnd == offset) and checks
 %   the uploaded data against the quantised input signals.
-%   Errors if a check fails.
+%   Runs once with int16 and once with single storage. Errors if a check fails.
+for storage = {'int16', 'single'}
+    runCase(storage{1});
+end
+end
 
+function runCase(storage)
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(fileparts(here), 'subsystems'));
 
@@ -33,7 +38,8 @@ rec = [mdl '/rec'];
 add_block('TransientRecorderLib/Transient Recorder', rec, 'Position', [300 100 420 170], ...
     'NumChannels', num2str(nCh), 'Depth', num2str(depth), ...
     'Decimation', num2str(decimation), 'FullScale', mat2str(fullScale), ...
-    'CallPeriod', num2str(Ts));
+    'CallPeriod', num2str(Ts), 'StorageType', storage);
+words = 1 + strcmp(storage, 'single');
 
 % Signals: 50 Hz sine (40 V peak) and a ramp that saturates at full scale.
 add_block('simulink/Sources/Digital Clock', [mdl '/clock'], 'SampleTime', num2str(Ts), ...
@@ -85,8 +91,8 @@ st = logs.getElement('status').Values;
 x = logs.getElement('x').Values;
 
 % Reassemble the upload the way CPU2 does.
-total = nCh * depth;
-data = zeros(total, 1);
+total = nCh * depth * words;
+data = zeros(total, 1, 'uint16');
 got = false(total, 1);
 b = st.chunkBegin.Data(:);
 e = st.chunkEnd.Data(:);
@@ -96,7 +102,7 @@ for k = 1:numel(b)
     if b(k) == e(k) && b(k) ~= intmax('uint32')
         idx = double(b(k)) + (1:64);
         keep = idx <= total;
-        data(idx(keep)) = double(c(keep, k));
+        data(idx(keep)) = c(keep, k);
         got(idx(keep)) = true;
     end
 end
@@ -109,23 +115,34 @@ xv = squeeze(x.Data);
 if size(xv, 1) ~= nCh, xv = xv.'; end
 k0 = find(t >= tStart - Ts / 2, 1);
 calls = k0 + decimation * (1:depth) - 1;
-expected = zeros(total, 1);
+expected = zeros(nCh * depth, 1);
 for i = 1:depth
     for ch = 1:nCh
-        v = double(single(xv(ch, calls(i))) * single(32767 / fullScale(ch)));
-        expected((i - 1) * nCh + ch) = max(-32767, min(32767, round(v)));
+        if words == 1
+            v = double(single(xv(ch, calls(i))) * single(32767 / fullScale(ch)));
+            expected((i - 1) * nCh + ch) = max(-32767, min(32767, round(v)));
+        else
+            expected((i - 1) * nCh + ch) = double(single(xv(ch, calls(i))));
+        end
     end
 end
-err = max(abs(data - expected));
-assert(err <= 1, 'test_transient_recorder: data mismatch, max error %g LSB', err);
+if words == 1
+    values = double(typecast(data, 'int16'));
+else
+    values = double(typecast(data, 'single'));   % low word first
+end
+err = max(abs(values - expected));
+assert(err <= 1 && (words == 1 || err == 0), ...
+    'test_transient_recorder(%s): data mismatch, max error %g', storage, err);
+assert(st.storageType.Data(end) == words - 1, 'test_transient_recorder: wrong storageType');
 
 final = numel(b);
 assert(st.state.Data(final) == 2, 'test_transient_recorder: not DONE at the end');
 assert(st.sampleCount.Data(final) == depth, 'test_transient_recorder: wrong sample count');
 assert(abs(double(st.samplePeriod.Data(final)) - Ts * decimation) < 1e-9, ...
     'test_transient_recorder: wrong sample period');
-assert(any(expected == 32767), 'test_transient_recorder: saturation not covered');
-fprintf('test_transient_recorder: PASS (%d words uploaded, max error %g LSB)\n', total, err);
+assert(words == 2 || any(expected == 32767), 'test_transient_recorder: saturation not covered');
+fprintf('test_transient_recorder(%s): PASS (%d words uploaded, max error %g)\n', storage, total, err);
 end
 
 function setScript(path, script)

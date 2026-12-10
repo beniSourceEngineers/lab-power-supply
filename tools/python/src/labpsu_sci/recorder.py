@@ -31,6 +31,7 @@ REC_SAMPLE_COUNT = 0x0111
 REC_NUM_CHANNELS = 0x0112
 REC_DEPTH = 0x0113
 REC_SAMPLE_PERIOD = 0x0114
+REC_STORAGE_TYPE = 0x0115
 
 NACK_BUSY = 6
 INT16_FULL_SCALE = 32767
@@ -42,6 +43,11 @@ class RecState(IntEnum):
     DONE = 2
 
 
+class StorageType(IntEnum):
+    INT16 = 0  # one word per value, scaled by full scale
+    SINGLE = 1  # IEEE float32, two words per value, low word first
+
+
 class RecorderError(RuntimeError):
     pass
 
@@ -51,11 +57,16 @@ class RecInfo:
     num_channels: int
     depth: int
     sample_period: float  # s
-    full_scale: tuple[float, ...]  # per channel
+    full_scale: tuple[float, ...]  # per channel, int16 storage only
+    storage: StorageType = StorageType.INT16
+
+    @property
+    def words_per_value(self) -> int:
+        return 2 if self.storage is StorageType.SINGLE else 1
 
     @property
     def total_words(self) -> int:
-        return self.num_channels * self.depth
+        return self.num_channels * self.depth * self.words_per_value
 
 
 @dataclass(frozen=True)
@@ -77,18 +88,23 @@ class Recording:
 
 
 def split_words(value: int) -> tuple[int, int]:
-    """REC_DATA value -> (word k, word k+1) as signed int16."""
-    return struct.unpack("<hh", struct.pack("<I", value))
+    """REC_DATA value -> (word k, word k+1) as raw uint16."""
+    return value & 0xFFFF, (value >> 16) & 0xFFFF
 
 
 def deinterleave(words: Sequence[int], info: RecInfo) -> tuple[tuple[float, ...], ...]:
-    """Interleaved int16 buffer words -> physical values per channel."""
+    """Raw interleaved buffer words -> physical values per channel."""
     n = info.num_channels
-    if len(words) < info.total_words:
-        raise ValueError(f"need {info.total_words} words, got {len(words)}")
+    total = info.total_words
+    if len(words) < total:
+        raise ValueError(f"need {total} words, got {len(words)}")
+    raw = struct.pack(f"<{total}H", *words[:total])
+    if info.storage is StorageType.SINGLE:
+        values = struct.unpack(f"<{total // 2}f", raw)
+        return tuple(tuple(values[c::n]) for c in range(n))
+    values = struct.unpack(f"<{total}h", raw)
     return tuple(
-        tuple(w * info.full_scale[c] / INT16_FULL_SCALE for w in words[c : info.total_words : n])
-        for c in range(n)
+        tuple(w * info.full_scale[c] / INT16_FULL_SCALE for w in values[c::n]) for c in range(n)
     )
 
 
@@ -134,6 +150,7 @@ class RecorderClient:
             full_scale=tuple(
                 decode_value(ValueType.FLOAT32, self._read(REC_FULL_SCALE_BASE + c)) for c in range(n)
             ),
+            storage=StorageType(self._read(REC_STORAGE_TYPE)),
         )
 
     def upload(

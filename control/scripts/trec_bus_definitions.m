@@ -17,12 +17,13 @@ TrecStatus.Description = 'Transient recorder status and data chunk, CPU1 -> CPU2
 TrecStatus.Elements = [ ...
     el('state',        'uint16', 1,  '0 = IDLE, 1 = RECORDING, 2 = DONE')
     el('numChannels',  'uint16', 1,  'number of channels N')
+    el('storageType',  'uint16', 1,  '0 = int16 scaled by fullScale, 1 = single (2 words, low first)')
     el('sampleCount',  'uint32', 1,  'samples per channel recorded so far')
     el('depth',        'uint32', 1,  'samples per channel')
     el('samplePeriod', 'single', 1,  'time between two samples, s')
     el('fullScale',    'single', 8,  'physical value of int16 32767, per channel')
     el('chunkBegin',   'uint32', 1,  'word offset of chunk, 0xFFFFFFFF = none')
-    el('chunk',        'int16',  64, '64 buffer words from chunkBegin')
+    el('chunk',        'uint16', 64, '64 raw buffer words from chunkBegin')
     el('chunkEnd',     'uint32', 1,  'equal to chunkBegin when the chunk is consistent')];
 end
 

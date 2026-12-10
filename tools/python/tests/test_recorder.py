@@ -1,4 +1,5 @@
 import queue
+import struct
 import time
 
 import pytest
@@ -10,6 +11,7 @@ from labpsu_sci.recorder import (
     RecorderClient,
     RecorderError,
     RecState,
+    StorageType,
     deinterleave,
     split_words,
 )
@@ -17,16 +19,28 @@ from labpsu_sci.simulator import SimulatedPort
 from labpsu_sci.transport import Link, ResultEvent, SerialConfig, Status
 
 
-def test_split_words_little_endian_signed():
-    assert split_words(0xFFFF_0001) == (1, -1)
-    assert split_words(0x8001_7FFF) == (32767, -32767)
+def test_split_words_low_word_first():
+    assert split_words(0xFFFF_0001) == (0x0001, 0xFFFF)
+
+
+def raw(*signed):
+    return [w & 0xFFFF for w in signed]
 
 
 def test_deinterleave_scales_per_channel():
     info = RecInfo(num_channels=2, depth=2, sample_period=1e-4, full_scale=(50.0, 20.0))
-    ch = deinterleave([32767, -32767, 0, 16384], info)
+    ch = deinterleave(raw(32767, -32767, 0, 16384), info)
     assert ch[0] == pytest.approx((50.0, 0.0))
     assert ch[1] == pytest.approx((-20.0, 16384 * 20.0 / 32767))
+
+
+def test_deinterleave_single_storage():
+    info = RecInfo(2, 2, 1e-4, (0.0, 0.0), StorageType.SINGLE)
+    values = (1.5, -2.25, 12.0, 0.1)
+    words = list(struct.unpack("<8H", struct.pack("<4f", *values)))
+    ch = deinterleave(words, info)
+    assert ch[0] == pytest.approx((1.5, 12.0))
+    assert ch[1] == pytest.approx((-2.25, 0.1))
 
 
 def test_deinterleave_needs_all_words():
