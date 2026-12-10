@@ -63,6 +63,7 @@ m.addParameter('Name', 'CallPeriod', 'Prompt', 'Period of the calling ISR (s)', 
 m.Initialization = sprintf([ ...
     'assert(NumChannels >= 1 && NumChannels <= 8 && NumChannels == fix(NumChannels), ''Transient Recorder: NumChannels must be 1..8'');\n' ...
     'assert(Depth >= 1 && Depth == fix(Depth), ''Transient Recorder: Depth must be a positive integer'');\n' ...
+    'assert(NumChannels * Depth <= 32767, ''Transient Recorder: NumChannels * Depth must be <= 32767 (C28x: array index is a 16-bit int)'');\n' ...
     'assert(Decimation >= 1 && Decimation <= 65535 && Decimation == fix(Decimation), ''Transient Recorder: Decimation must be 1..65535'');\n' ...
     'assert(numel(FullScale) == NumChannels && all(FullScale > 0), ''Transient Recorder: FullScale needs NumChannels positive values'');\n' ...
     'assert(CallPeriod > 0, ''Transient Recorder: CallPeriod must be > 0'');']);
@@ -81,6 +82,9 @@ function configureChart(path)
 rt = sfroot;
 chart = rt.find('-isa', 'Stateflow.EMChart', 'Path', path);
 chart.Script = chartScript();
+% Index and counter arithmetic cannot overflow (count <= Depth,
+% decim < Decimation <= 65535): no saturation code in the ISR.
+chart.SaturateOnIntegerOverflow = false;
 
 x = chart.find('Name', 'x');
 x.DataType = 'single';
@@ -146,7 +150,8 @@ s = strjoin({ ...
 '        decim = uint16(0);'
 '        base = count * nCh;'
 '        for c = 1:NumChannels'
-'            buf(base + uint32(c)) = int16(x(c) * gain(c));   % rounds and saturates'
+'            v = min(max(x(c) * gain(c), single(-32767)), single(32767));  % saturate, NaN -> -32767'
+'            buf(base + uint32(c)) = int16(v);   % rounds'
 '        end'
 '        count = count + uint32(1);'
 '        if count >= uint32(Depth)'

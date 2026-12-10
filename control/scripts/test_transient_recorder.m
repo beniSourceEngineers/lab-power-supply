@@ -113,7 +113,7 @@ expected = zeros(total, 1);
 for i = 1:depth
     for ch = 1:nCh
         v = double(single(xv(ch, calls(i))) * single(32767 / fullScale(ch)));
-        expected((i - 1) * nCh + ch) = max(-32768, min(32767, round(v)));
+        expected((i - 1) * nCh + ch) = max(-32767, min(32767, round(v)));
     end
 end
 err = max(abs(data - expected));
