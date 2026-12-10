@@ -132,13 +132,18 @@ TrecStatus                          (words)
 - Buffer: `N * Depth` int16 words, in the model's DWork (`.ebss`). The blockset
   linker file puts `.ebss` in `RAMGS_DATA`, which is 0x7000 = 28672 words for
   a flash build of CPU1 (0x5000 for a RAM build). 2 × 10000 = 20000 words fit
-  next to the rest of the model data. 3 channels for 1 s at 10 kHz (30000 words)
-  do not fit without a custom linker file.
+  next to the rest of the model data: the CPU1 build of this branch uses
+  0x5102 = 20738 of 28672 words of `RAMGS_DATA`. 3 channels for 1 s at 10 kHz
+  (30000 words) do not fit without a custom linker file.
+- `N * Depth` must be ≤ 32767: on the C28x `int` has 16 bits and the
+  generated code indexes the buffer with it. The mask checks this. A larger
+  buffer needs a custom linker file anyway (and the GSx variant of §1).
 - **[OPEN]** int16 with a full scale per channel halves the memory compared
   with `single`. The ADC has 12 bits, so int16 loses nothing for measured
   signals. Is this resolution enough for controller internals?
-- ISR load per call: N saturating float→int16 conversions and stores, plus
-  copying the status bus to the block output. The chunk copy (64 words) runs
+- ISR load per call: N float→int16 conversions (scale, clamp, round) and
+  stores, plus copying the status bus (incl. the 64-word chunk) to the block
+  output. The chunk copy (64 words) runs
   at most once per ms. To be measured on target (ISR time, Phase 8).
 
 ## 3. Communication (CPU2)
