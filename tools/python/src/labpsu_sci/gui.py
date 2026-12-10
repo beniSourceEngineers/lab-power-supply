@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import queue
+import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from datetime import datetime
 
 import dearpygui.dearpygui as dpg
@@ -24,6 +26,7 @@ from labpsu_sci.protocol import (
     hexdump,
     parse_value,
 )
+from labpsu_sci.recorder import REC_CONTROL, RecorderClient, RecorderError, Recording, RecState
 from labpsu_sci.simulator import SimulatedPort
 from labpsu_sci.transport import (
     ConnectionEvent,
@@ -62,6 +65,17 @@ POLL_LOG_PREFIXES = tuple(
 )
 
 
+@dataclass
+class RecProgressEvent:
+    words: int
+    total: int
+
+
+@dataclass
+class RecUploadedEvent:
+    recording: Recording
+
+
 def list_ports() -> list[str]:
     return [p.device for p in sorted(serial.tools.list_ports.comports())] + [SIM_PORT]
 
@@ -81,6 +95,9 @@ class App:
         self._log_items: deque[int] = deque()
         self._scroll_frames = 0
         self._last_poll = 0.0
+        self._rec_thread: threading.Thread | None = None
+        self._rec_cancel = threading.Event()
+        self._recording: Recording | None = None
 
     # ----------------------------------------------------------------- layout
 
@@ -93,6 +110,8 @@ class App:
                     self._build_keys()
             with dpg.child_window(width=-1, height=62):
                 self._build_raw()
+            with dpg.child_window(width=-1, height=330):
+                self._build_recorder()
             self._build_log()
 
     def _build_connection(self) -> None:
@@ -166,13 +185,30 @@ class App:
             dpg.add_text("", tag="raw_preview", color=GREY)
         self._update_raw_preview()
 
+    def _build_recorder(self) -> None:
+        with dpg.group(horizontal=True):
+            dpg.add_text("Transient recorder")
+            dpg.add_button(label="Start", callback=lambda: self._submit(Frame(Command.WRITE, REC_CONTROL, 1)))
+            dpg.add_button(label="Abort", callback=lambda: self._submit(Frame(Command.WRITE, REC_CONTROL, 2)))
+            dpg.add_button(label="Upload", tag="rec_upload", callback=self._rec_upload)
+            dpg.add_button(label="Cancel upload", callback=lambda: self._rec_cancel.set())
+            dpg.add_button(label="Save CSV", callback=self._rec_save)
+            dpg.add_text("state: -", tag="rec_state", color=GREY)
+            dpg.add_progress_bar(tag="rec_progress", default_value=0.0, width=200, overlay="")
+        dpg.add_text("Start, wait for DONE (tick 'Poll measurements' to follow the state), then Upload.",
+                     color=GREY)
+        with dpg.plot(height=-1, width=-1, tag="rec_plot"):
+            dpg.add_plot_legend()
+            dpg.add_plot_axis(dpg.mvXAxis, label="t [s]", tag="rec_x")
+            dpg.add_plot_axis(dpg.mvYAxis, label="value", tag="rec_y")
+
     def _build_log(self) -> None:
         with dpg.group(horizontal=True):
             dpg.add_text("Log")
             dpg.add_button(label="Clear", callback=self._clear_log)
             dpg.add_checkbox(label="Autoscroll", default_value=True, tag="autoscroll")
             dpg.add_checkbox(label="Show hex", default_value=True, tag="show_hex")
-            dpg.add_checkbox(label="Log polling", default_value=False, tag="log_poll")
+            dpg.add_checkbox(label="Log polling and uploads", default_value=False, tag="log_poll")
         dpg.add_child_window(tag="log", width=-1, height=-1, horizontal_scrollbar=True)
 
     # -------------------------------------------------------------- callbacks
@@ -248,6 +284,50 @@ class App:
             return
         self._submit(frame)
 
+    def _rec_upload(self) -> None:
+        if not self.link.is_open:
+            self._log("error", "Not connected")
+            return
+        if self._rec_thread is not None and self._rec_thread.is_alive():
+            self._log("warn", "Upload already running")
+            return
+        self._rec_cancel.clear()
+        client = RecorderClient(self.link.request)
+
+        def work() -> None:
+            try:
+                rec = client.upload(
+                    progress=lambda n, total: self.events.put(RecProgressEvent(n, total)),
+                    cancelled=self._rec_cancel.is_set,
+                )
+                self.events.put(RecUploadedEvent(rec))
+            except RecorderError as exc:
+                self.events.put(LogEvent("error", f"Recorder: {exc}"))
+
+        self._rec_thread = threading.Thread(target=work, name="rec-upload", daemon=True)
+        self._rec_thread.start()
+        self._log("info", "Recorder: upload started")
+
+    def _rec_show(self, rec: Recording) -> None:
+        self._recording = rec
+        dpg.delete_item("rec_y", children_only=True)
+        t = rec.time
+        for c, values in enumerate(rec.channels):
+            dpg.add_line_series(t, list(values), parent="rec_y",
+                                label=f"ch{c} (full scale {rec.info.full_scale[c]:g})")
+        dpg.fit_axis_data("rec_x")
+        dpg.fit_axis_data("rec_y")
+        self._log("info", f"Recorder: {rec.info.num_channels} x {rec.info.depth} samples, "
+                          f"{rec.info.depth * rec.info.sample_period:g} s uploaded")
+
+    def _rec_save(self) -> None:
+        if self._recording is None:
+            self._log("error", "Recorder: nothing uploaded yet")
+            return
+        path = f"recording_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        self._recording.to_csv(path)
+        self._log("info", f"Recorder: saved {path}")
+
     def _clear_log(self) -> None:
         dpg.delete_item("log", children_only=True)
         self._log_items.clear()
@@ -267,8 +347,8 @@ class App:
 
     def _show_result(self, ev: ResultEvent) -> None:
         kd = KEYS_BY_CODE.get(ev.request.key)
-        if kd is None:
-            return
+        if kd is None or not dpg.does_item_exist(f"value_{kd.code}"):
+            return  # unknown or hidden key (recorder data, full scale)
         if ev.status is Status.ACK:
             dpg.set_value(f"value_{kd.code}", format_value(kd.vtype, ev.response.value))
             text = Command(ev.response.command).name
@@ -276,16 +356,21 @@ class App:
             text = f"NACK {ev.response.value}: {NACK_ERRORS.get(ev.response.value, 'unknown error')}"
         else:
             text = ev.status.value
+        if ev.status is Status.ACK and kd.code == 0x0110:
+            try:
+                dpg.set_value("rec_state", f"state: {RecState(ev.response.value).name}")
+            except ValueError:
+                dpg.set_value("rec_state", f"state: {ev.response.value}")
         dpg.set_value(f"ack_{kd.code}", f"{text}  {datetime.now():%H:%M:%S}")
         dpg.configure_item(f"ack_{kd.code}", color=STATUS_COLORS[ev.status])
 
     def _is_poll_noise(self, ev: LogEvent) -> bool:
-        return (
-            self._polling_active
-            and not dpg.get_value("log_poll")
-            and ev.kind in ("tx", "rx")
-            and ev.text.startswith(POLL_LOG_PREFIXES)
-        )
+        if ev.kind not in ("tx", "rx") or dpg.get_value("log_poll"):
+            return False
+        if self._polling_active and ev.text.startswith(POLL_LOG_PREFIXES):
+            return True
+        # one request per 4 data bytes during an upload: keep them out of the log
+        return " REC_" in ev.text and self._rec_thread is not None and self._rec_thread.is_alive()
 
     def _process_events(self) -> None:
         while True:
@@ -298,6 +383,11 @@ class App:
                     self._log(ev.kind, ev.text, ev.raw)
             elif isinstance(ev, ResultEvent):
                 self._show_result(ev)
+            elif isinstance(ev, RecProgressEvent):
+                dpg.set_value("rec_progress", ev.words / ev.total)
+                dpg.configure_item("rec_progress", overlay=f"{ev.words}/{ev.total} words")
+            elif isinstance(ev, RecUploadedEvent):
+                self._rec_show(ev.recording)
             elif isinstance(ev, ConnectionEvent):
                 self._log("info", ev.text)
                 dpg.configure_item("connect_btn", label="Disconnect" if ev.connected else "Connect")
@@ -322,7 +412,7 @@ class App:
     def run(self) -> None:
         dpg.create_context()
         self.build()
-        dpg.create_viewport(title=f"LabPSU SCI tool {__version__}", width=1200, height=850)
+        dpg.create_viewport(title=f"LabPSU SCI tool {__version__}", width=1200, height=1100)
         dpg.setup_dearpygui()
         dpg.show_viewport()
         dpg.set_primary_window("main", True)

@@ -86,7 +86,8 @@ class Link:
     ) -> None:
         self._events = events
         self._port_factory = port_factory
-        self._requests: queue.Queue[Frame] = queue.Queue()
+        # (request, reply queue or None)
+        self._requests: queue.Queue[tuple[Frame, queue.Queue | None]] = queue.Queue()
         self._port: Port | None = None
         self._cfg: SerialConfig | None = None
         self._thread: threading.Thread | None = None
@@ -130,7 +131,16 @@ class Link:
         self._events.put(ConnectionEvent(False, "Disconnected"))
 
     def submit(self, request: Frame) -> None:
-        self._requests.put(request)
+        self._requests.put((request, None))
+
+    def request(self, request: Frame, timeout: float = 5.0) -> ResultEvent:
+        """Send `request` and block until its result (for worker threads, not the GUI)."""
+        reply: queue.Queue[ResultEvent] = queue.Queue()
+        self._requests.put((request, reply))
+        try:
+            return reply.get(timeout=timeout)
+        except queue.Empty:
+            return ResultEvent(request, None, Status.TIMEOUT)
 
     def _drop_requests(self) -> None:
         while True:
@@ -143,13 +153,15 @@ class Link:
         try:
             while not self._stop.is_set():
                 try:
-                    request = self._requests.get(timeout=0.02)
+                    request, reply = self._requests.get(timeout=0.02)
                 except queue.Empty:
                     self._read_unsolicited()
                     continue
                 self._busy = True
                 try:
-                    self._transact(request)
+                    result = self._transact(request)
+                    if reply is not None:
+                        reply.put(result)
                 finally:
                     self._busy = False
         except (serial.SerialException, OSError) as exc:
@@ -157,7 +169,7 @@ class Link:
             self._events.put(ConnectionEvent(False, f"Connection lost: {exc}"))
             self._drop_requests()
 
-    def _transact(self, request: Frame) -> None:
+    def _transact(self, request: Frame) -> ResultEvent:
         assert self._cfg is not None
         attempts = self._cfg.retries + 1
         for attempt in range(1, attempts + 1):
@@ -168,12 +180,15 @@ class Link:
             response = self._wait_for(request)
             if response is not None:
                 status = Status.NACK if response.command == Command.NACK else Status.ACK
-                self._events.put(ResultEvent(request, response, status))
-                return
+                result = ResultEvent(request, response, status)
+                self._events.put(result)
+                return result
             self._events.put(
                 LogEvent("warn", f"No response to {request.describe()} (attempt {attempt}/{attempts})")
             )
-        self._events.put(ResultEvent(request, None, Status.TIMEOUT))
+        result = ResultEvent(request, None, Status.TIMEOUT)
+        self._events.put(result)
+        return result
 
     def _wait_for(self, request: Frame) -> Frame | None:
         deadline = time.monotonic() + self._cfg.response_timeout
