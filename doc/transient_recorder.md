@@ -172,8 +172,8 @@ already asked CPU1 for it, retry after ~2 ms).
 
 Throughput: one 12-byte request and response per 4 data bytes. At 115200 baud
 that is about 2 KB/s, so 40 KB (2 × 10000 samples) take ~20 s. Good enough for
-a debug interface. **[OPEN]** A block-read command with a longer response frame
-would make SCI ~10× faster; proposal: wait for CANopen.
+a debug interface. Decided (2026-12-10): ~20 s over SCI is acceptable, no
+block-read command; CANopen will be the fast path.
 
 ### 3.2 CANopen mapping (later, AGENTS.md §3.5)
 
@@ -221,8 +221,8 @@ The upload and scaling live in a transport-independent class
 | 0 | Output voltage measurement (`measurement`, today from the simulated plant `simV`) | 50 V |
 | 1 | Voltage loop output = current reference (`ctrlOut`) | 20 A |
 
-**[OPEN]** Which signals do you want? With the default linker file there is
-room for 2 channels at 1 s, or e.g. 4 channels at 0.5 s.
+Decided (2026-12-10): these two signals for now. With the default linker
+file there is room for 2 channels at 1 s, or e.g. 4 channels at 0.5 s.
 
 ## 6. Project B (CCS, C++03), later
 
@@ -240,6 +240,7 @@ Same interface, so the host and CPU2 do not care which project runs:
 1. Chunk over IPC (proposed) vs. direct GSx read by CPU2.
 2. int16 + full scale (proposed) vs. `single` storage.
 3. Pre-trigger and internal triggers (later).
-4. Signals and full scales of the voltage loop instance.
-5. SCI block read command, or accept ~20 s uploads until CANopen.
-6. Time-exact start via RPDO/SYNC on CANopen.
+4. Time-exact start via RPDO/SYNC on CANopen.
+
+Decided (2026-12-10): voltage loop instance records Vout and the current
+reference (§5); SCI upload speed (~20 s for 1 s of data) is acceptable.
