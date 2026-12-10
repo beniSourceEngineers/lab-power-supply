@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import struct
-import time
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import Callable, Sequence
@@ -33,7 +32,6 @@ REC_DEPTH = 0x0113
 REC_SAMPLE_PERIOD = 0x0114
 REC_STORAGE_TYPE = 0x0115
 
-NACK_BUSY = 6
 INT16_FULL_SCALE = 32767
 
 
@@ -112,10 +110,8 @@ RequestFn = Callable[[Frame], ResultEvent]
 
 
 class RecorderClient:
-    def __init__(self, request: RequestFn, busy_retries: int = 50, busy_delay: float = 0.002) -> None:
+    def __init__(self, request: RequestFn) -> None:
         self._request = request
-        self._busy_retries = busy_retries
-        self._busy_delay = busy_delay
 
     def _transact(self, frame: Frame) -> int:
         result = self._request(frame)
@@ -175,14 +171,4 @@ class RecorderClient:
         return Recording(info, deinterleave(words[:total], info))
 
     def _read_data(self) -> int:
-        frame = Frame(Command.READ, REC_DATA)
-        for _ in range(self._busy_retries):
-            result = self._request(frame)
-            if result.status is Status.NACK and result.response.value == NACK_BUSY:
-                time.sleep(self._busy_delay)  # CPU2 is fetching the next chunk from CPU1
-                continue
-            if result.status is Status.ACK:
-                return result.response.value
-            break
-        detail = result.response.value if result.status is Status.NACK else result.status.value
-        raise RecorderError(f"REC_DATA failed: {detail}")
+        return self._read(REC_DATA)

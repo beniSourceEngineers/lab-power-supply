@@ -39,7 +39,6 @@ LOAD_OHM = 10.0
 REC_FULL_SCALE = (50.0, 20.0)
 REC_DEPTH = 10000
 REC_PERIOD = 1e-4
-REC_CHUNK = 64
 
 
 def _recorded_words(u_set: float) -> list[int]:
@@ -70,7 +69,6 @@ class SimulatedPort:
         }
         self._rec_start: float | None = None  # time of START, None = IDLE
         self._rec_words: list[int] = []
-        self._rec_fetched_chunk = -1  # chunk "on CPU2"; others answer NACK 6 once
 
     @property
     def in_waiting(self) -> int:
@@ -140,7 +138,6 @@ class SimulatedPort:
         elif req.value % 2:
             return Frame(Command.NACK, req.key, 4)  # REC_READ_OFFSET must be even
         self._params[req.key] = req.value
-        self._rec_fetched_chunk = -1
         return Frame(Command.WRITE_ACK, req.key, req.value)
 
     def _read_rec_data(self) -> Frame:
@@ -149,10 +146,6 @@ class SimulatedPort:
             return Frame(Command.NACK, REC_DATA, 5)
         if offset >= len(self._rec_words):
             return Frame(Command.NACK, REC_DATA, 4)
-        chunk = offset // REC_CHUNK
-        if chunk != self._rec_fetched_chunk:
-            self._rec_fetched_chunk = chunk  # like CPU2: ask CPU1, answer busy
-            return Frame(Command.NACK, REC_DATA, 6)
         lo, hi = self._rec_words[offset], self._rec_words[offset + 1]  # signed int16
         self._params[0x0011] = offset + 2
         return Frame(Command.READ_RESP, REC_DATA, (lo & 0xFFFF) | ((hi & 0xFFFF) << 16))

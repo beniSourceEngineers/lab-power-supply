@@ -86,7 +86,7 @@ host simple (send, wait for response with timeout, retry).
 | `0x0103` | STATUS | R | uint32 | bit field **[OPEN]** | `ctrl2com.status` (added, exists on the bus) |
 
 - Transient recorder keys (`0x0010`, `0x0011`, `0x0110`–`0x0120`) and NACK
-  code 6 (busy, retry): see `doc/transient_recorder.md` §3.1.
+  code 6 (recorder buffer not readable): see `doc/transient_recorder.md` §3.1.
 - Range `0x0001–0x00FF`: writable parameters. Range `0x0100–0x01FF`: read-only
   measurements/status. Further ranges free for extensions (limits, calibration,
   firmware version, ...).

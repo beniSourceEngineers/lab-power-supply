@@ -34,6 +34,12 @@ add_block('simulink/User-Defined Functions/MATLAB Function', [blk '/trecStep'], 
     'Position', [140 40 300 120]);
 add_block('simulink/Sinks/Out1', [blk '/status'], 'Position', [380 73 410 87], ...
     'OutDataTypeStr', 'Bus: TrecStatus');
+% The record buffer. Local to this subsystem, so several instances can exist.
+% In generated code it is part of the model DWork (.ebss -> GSx RAM).
+add_block('simulink/Signal Routing/Data Store Memory', [blk '/trecBuffer'], ...
+    'Position', [140 150 220 180], 'DataStoreName', 'trecBuffer', ...
+    'OutDataTypeStr', 'uint16', 'Dimensions', 'NumChannels * Depth * WordsPerValue', ...
+    'InitialValue', '0', 'SignalType', 'real');
 
 configureChart([blk '/trecStep']);
 
@@ -46,8 +52,9 @@ m = Simulink.Mask.create(blk);
 m.Type = 'Transient Recorder';
 m.Description = sprintf([ ...
     'Records NumChannels signals for Depth samples (every Decimation-th call) ' ...
-    'into an int16 buffer, started by a command from CPU2. After DONE the ' ...
-    'buffer is read in 64-word chunks through the status bus.\n\n' ...
+    'into a buffer, started by a command from CPU2. The status bus carries the ' ...
+    'state, the metadata and the buffer address; after DONE, CPU2 reads the ' ...
+    'buffer directly from GSx RAM (only management goes over IPC).\n\n' ...
     'Place it in the ISR that computes the signals. ' ...
     'See doc/transient_recorder.md.']);
 m.addParameter('Name', 'NumChannels', 'Prompt', 'Number of channels (1..8)', ...
@@ -104,6 +111,12 @@ for k = 1:numel(names)
     d.Scope = 'Parameter';
     d.Tunable = false;
 end
+buf = chart.find('Name', 'trecBuffer');
+if isempty(buf)
+    buf = Stateflow.Data(chart);
+    buf.Name = 'trecBuffer';
+end
+buf.Scope = 'Data Store Memory';
 end
 
 function s = chartScript()
@@ -112,13 +125,17 @@ s = strjoin({ ...
 '%#codegen'
 '% Transient recorder, see doc/transient_recorder.md.'
 '% Runs in the ISR that computes x. States: 0 IDLE, 1 RECORDING, 2 DONE.'
-'% Buffer: 16-bit words, interleaved by sample: value i*N + c = sample i of'
-'% channel c. WordsPerValue 1: int16 scaled by FullScale. WordsPerValue 2:'
-'% IEEE single, low word first (C28x and host are little-endian).'
+'% Buffer trecBuffer (Data Store Memory): 16-bit words, interleaved by'
+'% sample: value i*N + c = sample i of channel c. WordsPerValue 1: int16'
+'% scaled by FullScale. WordsPerValue 2: IEEE single, low word first.'
+'% Only management goes to CPU2 (status bus over IPC): CPU2 reads the buffer'
+'% directly at status.bufferAddress (GSx RAM owned by CPU1, read only for CPU2).'
 '% Parameters are not tunable: they size the buffer and fold to constants.'
+'global trecBuffer'
+'incDir = coder.const(feval(''fileparts'', feval(''which'', ''trec_gsram.h'')));'
+'coder.updateBuildInfo(''addIncludePaths'', incDir);'
+'coder.cinclude(''trec_gsram.h'');'
 ''
-'CHUNK = 64;'
-'NONE = uint32(4294967295);'
 'nCh = uint32(NumChannels);'
 'W = uint32(WordsPerValue);'
 'total = uint32(NumChannels * Depth * WordsPerValue);   % words'
@@ -126,15 +143,16 @@ s = strjoin({ ...
 'fullScale8 = zeros(8, 1, ''single'');'
 'fullScale8(1:NumChannels) = single(FullScale(:));'
 ''
-'persistent buf state count decim lastSeq served chunk'
-'if isempty(buf)'
-'    buf = zeros(NumChannels * Depth * WordsPerValue, 1, ''uint16'');'
+'persistent state count decim lastSeq address'
+'if isempty(state)'
 '    state = uint16(0);'
 '    count = uint32(0);'
 '    decim = uint16(0);'
 '    lastSeq = command.cmdSeq;   % a command left in message RAM is not executed'
-'    served = NONE;'
-'    chunk = zeros(CHUNK, 1, ''uint16'');'
+'    address = uint32(0);'
+'    if coder.target(''Rtw'')'
+'        address = coder.ceval(''trec_address'', coder.rref(trecBuffer));'
+'    end'
 'end'
 ''
 '% Commands: executed once per new cmdSeq.'
@@ -158,31 +176,16 @@ s = strjoin({ ...
 '        for c = 1:NumChannels'
 '            if WordsPerValue == 1'
 '                v = min(max(x(c) * gain(c), single(-32767)), single(32767));  % saturate, NaN -> -32767'
-'                buf(base + uint32(c)) = typecast(int16(v), ''uint16'');   % rounds'
+'                trecBuffer(base + uint32(c)) = typecast(int16(v), ''uint16'');   % rounds'
 '            else'
 '                w = typecast(single(x(c)), ''uint16'');'
-'                buf(base + 2 * uint32(c) - 1) = w(1);'
-'                buf(base + 2 * uint32(c)) = w(2);'
+'                trecBuffer(base + 2 * uint32(c) - 1) = w(1);'
+'                trecBuffer(base + 2 * uint32(c)) = w(2);'
 '            end'
 '        end'
 '        count = count + uint32(1);'
 '        if count >= uint32(Depth)'
 '            state = uint16(2);'
-'        end'
-'    end'
-'end'
-''
-'% Readout: copy a chunk only in DONE and only when the requested offset changes.'
-'if state ~= uint16(2)'
-'    served = NONE;'
-'elseif command.readOffset ~= served && command.readOffset < total'
-'    served = command.readOffset;'
-'    for k = 1:CHUNK'
-'        idx = served + uint32(k);'
-'        if idx <= total'
-'            chunk(k) = buf(idx);'
-'        else'
-'            chunk(k) = uint16(0);'
 '        end'
 '    end'
 'end'
@@ -194,8 +197,7 @@ s = strjoin({ ...
 'status.depth = uint32(Depth);'
 'status.samplePeriod = single(CallPeriod * Decimation);'
 'status.fullScale = fullScale8;'
-'status.chunkBegin = served;'
-'status.chunk = chunk;'
-'status.chunkEnd = served;'
+'status.bufferAddress = address;   % 0 in simulation'
+'status.bufferWords = total;'
 }, newline);
 end

@@ -85,7 +85,7 @@ NACK_ERRORS = {
     3: "Key is read-only",
     4: "Value out of range",
     5: "Not allowed in current state",
-    6: "Busy, retry",
+    6: "Recorder buffer not readable (not in GSx RAM)",
 }
 
 

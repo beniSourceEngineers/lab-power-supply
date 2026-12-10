@@ -5,7 +5,6 @@ import time
 import pytest
 
 from labpsu_sci import simulator
-from labpsu_sci.protocol import Command, Frame
 from labpsu_sci.recorder import (
     RecInfo,
     RecorderClient,
@@ -16,7 +15,7 @@ from labpsu_sci.recorder import (
     split_words,
 )
 from labpsu_sci.simulator import SimulatedPort
-from labpsu_sci.transport import Link, ResultEvent, SerialConfig, Status
+from labpsu_sci.transport import Link, SerialConfig
 
 
 def test_split_words_low_word_first():
@@ -55,7 +54,7 @@ def client(monkeypatch):
     monkeypatch.setattr(simulator, "REC_DEPTH", 500)
     link = Link(queue.Queue(), port_factory=SimulatedPort)
     link.open(SerialConfig(port="sim"))
-    yield RecorderClient(link.request, busy_delay=0.0)
+    yield RecorderClient(link.request)
     link.close()
 
 
@@ -93,16 +92,3 @@ def test_abort_returns_to_idle(client):
     client.start()
     client.abort()
     assert client.state()[0] is RecState.IDLE
-
-
-def test_busy_is_retried_then_fails():
-    calls = []
-
-    def always_busy(frame):
-        calls.append(frame)
-        return ResultEvent(frame, Frame(Command.NACK, frame.key, 6), Status.NACK)
-
-    c = RecorderClient(always_busy, busy_retries=3, busy_delay=0.0)
-    with pytest.raises(RecorderError):
-        c._read_data()
-    assert len(calls) == 3

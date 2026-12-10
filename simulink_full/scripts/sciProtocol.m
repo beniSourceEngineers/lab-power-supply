@@ -12,11 +12,14 @@ function [voltageSetpoint, enable, opmode, currentSetpoint, txData, txValid, rec
 % writes sciRxTail (single consumer).
 %
 % Transient recorder: rec is the recorder status from CPU1 (TrecStatus),
-% recCommand goes to CPU1 (TrecCommand). REC_DATA is answered from the
-% 64-word chunk in rec; recCommand.readOffset asks CPU1 for the chunk that
-% holds the host's read offset.
+% recCommand goes to CPU1 (TrecCommand); only this management goes over IPC.
+% REC_DATA reads the buffer directly at rec.bufferAddress: GSx RAM owned by
+% CPU1, which CPU2 may read (not write). See control/subsystems/trec_gsram.h.
 global sciRxBuf sciRxHead sciRxTail  % Data Store Memory
 persistent win vSet iSet en om recCmd recSeq recOffset
+incDir = coder.const(feval('fileparts', feval('which', 'trec_gsram.h')));
+coder.updateBuildInfo('addIncludePaths', incDir);
+coder.cinclude('trec_gsram.h');
 if isempty(win)
     win = zeros(12, 1, 'uint16');
     vSet = single(0);
@@ -67,18 +70,22 @@ while sciRxTail ~= head && ~txValid
                       0x011Cu16, 0x011Du16, 0x011Eu16, 0x011Fu16}
                     respValue = typecast(rec.fullScale(key - 0x0117u16), 'uint32');
                 case 0x0120u16  % REC_DATA: two words at recOffset
-                    total = uint32(rec.numChannels) * rec.depth * (uint32(rec.storageType) + uint32(1));  % words
-                    base = recOffset - mod(recOffset, uint32(64));
                     if rec.state ~= uint16(2)
-                        err = uint32(5);  % not DONE
-                    elseif recOffset >= total
+                        err = uint32(5);  % not DONE: buffer not frozen
+                    elseif recOffset >= rec.bufferWords
                         err = uint32(4);  % past the end
-                    elseif rec.chunkBegin ~= base || rec.chunkEnd ~= base
-                        err = uint32(6);  % chunk not here yet, retry
+                    elseif rec.bufferAddress < uint32(49152) || ...       % 0xC000, GS0
+                           rec.bufferAddress + rec.bufferWords > uint32(114688)  % 0x1C000, end of GS15
+                        err = uint32(6);  % buffer not in GSx RAM: CPU2 cannot read it
                     else
-                        pos = recOffset - base + uint32(1);  % odd, <= 63
-                        lo = rec.chunk(pos);       % raw buffer words
-                        hi = rec.chunk(pos + 1);
+                        lo = uint16(0);
+                        hi = uint16(0);
+                        if coder.target('Rtw')
+                            lo = coder.ceval('trec_read_word', rec.bufferAddress + recOffset);
+                            if recOffset + uint32(1) < rec.bufferWords
+                                hi = coder.ceval('trec_read_word', rec.bufferAddress + recOffset + uint32(1));
+                            end
+                        end
                         respValue = bitor(uint32(lo), bitshift(uint32(hi), 16));
                         recOffset = recOffset + uint32(2);
                     end
@@ -162,5 +169,3 @@ opmode = om;
 currentSetpoint = iSet;
 recCommand.cmd = recCmd;
 recCommand.cmdSeq = recSeq;
-% Ask CPU1 for the chunk that holds the host's read offset.
-recCommand.readOffset = recOffset - mod(recOffset, uint32(64));

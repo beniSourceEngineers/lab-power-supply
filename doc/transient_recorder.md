@@ -1,4 +1,4 @@
-# Transient recorder (draft v0.1)
+# Transient recorder (draft v0.2)
 
 Status: **draft for review**. Items marked **[OPEN]** need a decision; the
 proposed default is given so implementation can start.
@@ -10,36 +10,34 @@ upload the frozen buffer to a host GUI and plot it.
 ## 1. Data path
 
 ```
- CPU1                                            CPU2                    Host
- ┌──────────────────────────────┐   IPC         ┌───────────────────┐   ┌───────────┐
- │ control ISR (10 kHz)         │  ctrl2com.rec │ comm task (1 ms)  │   │ GUI       │
- │  Transient Recorder block    │──────────────▶│  object dictionary│◀─▶│  start    │
- │   capture  → buffer (int16)  │   (1 ms)      │  REC_* keys / OD  │SCI│  status   │
- │   readout  → chunk[64]       │               │                   │CAN│  upload   │
- │                              │◀──────────────│                   │   │  plot     │
- │  command (start/abort/offset)│  com2ctrl.rec └───────────────────┘   └───────────┘
- └──────────────────────────────┘
+ CPU1                                  CPU2                      Host
+ ┌───────────────────────────┐  IPC   ┌─────────────────────┐   ┌──────────┐
+ │ control ISR (10 kHz)      │ status │ comm task (1 ms)    │   │ GUI      │
+ │  Transient Recorder block │───────▶│ object dictionary   │◀─▶│  start   │
+ │   capture → trecBuffer    │ (1 ms) │ REC_* keys / OD     │SCI│  status  │
+ │                           │◀───────│                     │CAN│  upload  │
+ │  command (start/abort)    │command │ REC_DATA: reads the │   │  plot    │
+ └────────────┬──────────────┘        │ buffer directly ────┼─┐ └──────────┘
+              │ trecBuffer in GSx RAM └─────────────────────┘ │
+              └──────── owned by CPU1, read-only for CPU2 ◀────┘
 ```
 
 1. The host writes **START**. CPU2 forwards it to CPU1 in `com2ctrl.rec`.
 2. The recorder (in the control ISR) records `Depth` samples of `N` channels
-   and goes to **DONE**. The buffer is now frozen.
+   into its buffer and goes to **DONE**. The buffer is now frozen.
 3. The host polls the state. When it is DONE, the host reads the metadata
-   (channels, depth, sample period, full scale) and uploads the buffer.
-4. Upload is **pulled by the host**: CPU2 asks CPU1 for the chunk at a word
-   offset (`com2ctrl.rec.readOffset`), CPU1 copies 64 words of the buffer into
-   `ctrl2com.rec.chunk`, CPU2 answers the host from that chunk. CPU2 never
-   holds the whole buffer.
+   (channels, depth, sample period, storage type, full scale) and uploads the
+   buffer.
+4. **Only management goes over IPC** (decided 2026-12-10): command, state,
+   metadata and the buffer address. The data itself does not: the buffer is in
+   GSx RAM owned by CPU1, and CPU2 reads it **directly** at the address that
+   CPU1 reports (`ctrl2com.rec.bufferAddress`). The non-owner core of a GSx
+   block has read access (no write, no fetch), so CPU2 needs no copy and no
+   chunk protocol.
 
-This follows the requested path ISR → main loop → IPC → comm → host: the ISR
-fills the buffer and the chunk, the 1 ms task on CPU1 posts the chunk over IPC
-(same `Interprocess Data Write` as the rest of `ctrl2com`).
-
-Alternative **[OPEN]**: put the buffer in a GSx RAM block that CPU2 can read
-directly (the non-owner core has read access to GSx), and send only the state
-over IPC. This needs no chunk copy and is faster, but it needs a custom linker
-file and a fixed address in both projects. Proposal: start with the chunk path,
-it works with the existing IPC blocks and the default blockset linker file.
+Why it is safe without a seqlock: CPU2 reads only in DONE, when CPU1 no longer
+writes the buffer. A START during an upload makes the data inconsistent; the
+host reads REC_STATE before and after the upload (§4).
 
 ## 2. The component
 
@@ -52,7 +50,12 @@ produces the signals, so recording is sample-exact with the control loop.
 |---|---|---|---|
 | `signals` | in | `single[N]` | Signals to record, in physical units |
 | `command` | in | `Bus: TrecCommand` | From CPU2 via IPC |
-| `status` | out | `Bus: TrecStatus` | To CPU2 via IPC |
+| `status` | out | `Bus: TrecStatus` | To CPU2 via IPC (management only) |
+
+Inside: a Data Store Memory `trecBuffer` (uint16 words, local to the block, so
+several instances are possible) and the MATLAB Function `trecStep`. In
+generated code `trecStep` takes the buffer address once through
+`trec_address()` from `control/subsystems/trec_gsram.h`.
 
 Mask parameters (not tunable, they size the buffer):
 
@@ -92,58 +95,56 @@ Window length = `Depth * Decimation * CallPeriod` = 10000 × 1 × 100 µs = 1.0 
 TrecCommand
   cmd        uint16   0 = none, 1 = START, 2 = ABORT
   cmdSeq     uint16   CPU2 increments it for every new command
-  readOffset uint32   word offset of the requested chunk (multiple of 64)
 ```
 
 CPU1 executes `cmd` once when `cmdSeq` changes. The value seen at the first
 ISR call after reset is taken as "already done", so a stale command in message
 RAM does not start a recording.
 
-### 2.3 Status and chunk
+### 2.3 Status (management)
 
 ```
 TrecStatus                          (words)
-  state        uint16                1
-  numChannels  uint16                1
-  storageType  uint16                1   0 = int16, 1 = single
-  sampleCount  uint32                2   samples per channel recorded so far
-  depth        uint32                2
-  samplePeriod single                2   s, = CallPeriod * Decimation
-  fullScale    single[8]            16   per channel, unused entries 0
-  chunkBegin   uint32                2   word offset of chunk, 0xFFFFFFFF = none
-  chunk        uint16[64]           64   raw buffer words
-  chunkEnd     uint32                2   same as chunkBegin when consistent
+  state         uint16               1
+  numChannels   uint16               1
+  storageType   uint16               1   0 = int16, 1 = single
+  sampleCount   uint32               2   samples per channel recorded so far
+  depth         uint32               2
+  samplePeriod  single               2   s, = CallPeriod * Decimation
+  fullScale     single[8]           16   per channel, unused entries 0
+  bufferAddress uint32               2   address of trecBuffer (0 in simulation)
+  bufferWords   uint32               2   buffer size in 16-bit words
                                    ---
-                                    93 words (+1 alignment)
+                                    29 words (+ alignment)
 ```
 
 - Buffer layout: interleaved by sample, value `i*N + c` = sample `i` of
-  channel `c`; the buffer and the chunk are raw 16-bit words.
+  channel `c`; the buffer is raw 16-bit words.
   - int16: one word per value. Physical value = `raw / 32767 * fullScale[c]`,
     saturated to ±32767.
   - single: two words per value, low word first (IEEE float32 little-endian,
-    as on the C28x and the host). Offsets are in words, so a 64-word chunk
-    holds 32 values.
-- The ISR copies a chunk only in DONE and only when `readOffset` changes, so
-  at most one 64-word copy per IPC period.
-- **Consistency:** the chunk is written by the ISR and read by the lower
-  priority 1 ms task (and then by CPU2) in address order. `chunkBegin` before
-  and `chunkEnd` after the data work like a seqlock: CPU2 accepts a chunk only
-  if `chunkBegin == chunkEnd == requested offset`, otherwise it asks again in
-  the next period.
-- Words beyond `N * Depth` in the last chunk are 0.
+    as on the C28x and the host). Offsets are in words.
 
 ### 2.4 Memory and timing on the F28379D (Project A)
 
-- Buffer: `N * Depth` int16 words, in the model's DWork (`.ebss`). The blockset
+- Buffer: `N * Depth * words per value` words, in the model's DWork (`.ebss`). The blockset
   linker file puts `.ebss` in `RAMGS_DATA`, which is 0x7000 = 28672 words for
   a flash build of CPU1 (0x5000 for a RAM build). 2 × 10000 = 20000 words fit
   next to the rest of the model data: the CPU1 build of this branch uses
   0x5102 = 20738 of 28672 words of `RAMGS_DATA`. 3 channels for 1 s at 10 kHz
   (30000 words) do not fit without a custom linker file.
+- `RAMGS_DATA` of CPU1 is 0xE000–0x14FFF (GS2–GS8), owned by CPU1 (GSxMSEL
+  default), so CPU2 can read the buffer. CPU2 checks that the reported buffer
+  lies in GS0–GS15 (0xC000–0x1BFFF) and answers NACK 6 otherwise. If a future
+  linker file puts `.ebss` into LSx or Dx RAM (private to CPU1), the upload
+  fails with NACK 6 instead of returning wrong data.
+- **[OPEN]** Explicit placement: a fixed GSx block for the buffer with its own
+  section would make the address independent of the rest of `.ebss`. It needs
+  a custom linker file for Project A; not needed while the address is sent
+  over IPC.
 - `N * Depth` must be ≤ 32767: on the C28x `int` has 16 bits and the
   generated code indexes the buffer with it. The mask checks this. A larger
-  buffer needs a custom linker file anyway (and the GSx variant of §1).
+  buffer needs a custom linker file anyway.
 - Storage type per instance. int16 with a full scale per channel halves the
   memory compared with `single`; the ADC has 12 bits, so int16 loses nothing
   for measured signals. `single` stores the values unchanged (no full scale
@@ -151,10 +152,9 @@ TrecStatus                          (words)
   2 channels fit for 0.5 s at 10 kHz, or 1 s with Decimation 2.
   **[OPEN]** Which one for the voltage loop instance (int16 for now), or a
   custom linker file that gives CPU1 more GSx RAM for single at 1 s / 10 kHz.
-- ISR load per call: N float→int16 conversions (scale, clamp, round) and
-  stores, plus copying the status bus (incl. the 64-word chunk) to the block
-  output. The chunk copy (64 words) runs
-  at most once per ms. To be measured on target (ISR time, Phase 8).
+- ISR load per call: N float→int16 conversions (scale, clamp, round) or N
+  float stores, plus the small status bus. No copy for the readout. To be
+  measured on target (ISR time, Phase 8).
 
 ## 3. Communication (CPU2)
 
@@ -175,11 +175,10 @@ use the same entries.
 | `0x0114` | REC_SAMPLE_PERIOD | R | float32 | s |
 | `0x0115` | REC_STORAGE_TYPE | R | uint32 | 0 = int16, 1 = single |
 | `0x0118`..`0x011F` | REC_FULL_SCALE_0..7 | R | float32 | Full scale of channel 0..7 |
-| `0x0120` | REC_DATA | R | uint32 | Two raw buffer words at REC_READ_OFFSET (low half = word k, high half = word k+1). int16 storage: two values; single storage: one float32 value. Advances REC_READ_OFFSET by 2. |
+| `0x0120` | REC_DATA | R | uint32 | Two raw buffer words at REC_READ_OFFSET (low half = word k, high half = word k+1), read by CPU2 directly from CPU1's GSx RAM. int16 storage: two values; single storage: one float32 value. Advances REC_READ_OFFSET by 2. |
 
-New NACK codes: 5 = not allowed in this state (REC_DATA while not DONE),
-6 = **busy, retry** (the chunk for this offset is not on CPU2 yet; CPU2 has
-already asked CPU1 for it, retry after ~2 ms).
+NACK codes: 4 = REC_DATA past the end, 5 = not allowed in this state
+(REC_DATA while not DONE), 6 = buffer not readable by CPU2 (not in GSx RAM).
 
 Throughput: one 12-byte request and response per 4 data bytes. At 115200 baud
 that is about 2 KB/s, so 40 KB (2 × 10000 samples) take ~20 s. Good enough for
@@ -206,8 +205,9 @@ Manufacturer-specific objects, same meaning as the SCI keys:
   time-exact with other nodes **[OPEN]**).
 - State in a TPDO on change, so the host does not need to poll.
 - Data: one SDO **block upload** of the whole buffer (`N * Depth * 2` bytes
-  for int16, `N * Depth * 4` bytes for single, little-endian, interleaved). The stack's domain read callback pulls
-  64-word chunks through the same `readOffset`/`chunk` mechanism. Expected
+  for int16, `N * Depth * 4` bytes for single, little-endian, interleaved). The
+  stack's domain read callback reads the words directly from the buffer
+  address (as REC_DATA does). Expected
   ~30–50 KB/s at 1 Mbit/s, i.e. about 1 s for 40 KB.
 
 ## 4. Host GUI
@@ -217,8 +217,8 @@ Manufacturer-specific objects, same meaning as the SCI keys:
 1. **Start** → WRITE REC_CONTROL = 1.
 2. Poll REC_STATE / REC_SAMPLE_COUNT (progress bar).
 3. On DONE: read REC_NUM_CHANNELS, REC_DEPTH, REC_SAMPLE_PERIOD,
-   REC_FULL_SCALE_c; WRITE REC_READ_OFFSET = 0; READ REC_DATA until
-   `N * Depth` words are read (retry on NACK 6).
+   REC_STORAGE_TYPE, REC_FULL_SCALE_c; WRITE REC_READ_OFFSET = 0; READ
+   REC_DATA until all buffer words are read.
 4. Scale, de-interleave, plot over time (one trace per channel), export CSV.
 
 The upload and scaling live in a transport-independent class
@@ -242,9 +242,10 @@ Same interface, so the host and CPU2 do not care which project runs:
 
 - `app::TransientRecorder` (CPU1) behind `app::ITransientRecorder`
   (`record(const float*)`, `onCommand(const TrecCommand&)`, `status()`), buffer
-  as a static array with `#pragma DATA_SECTION(".trec_buffer")` in GSx RAM.
+  as a static array with `#pragma DATA_SECTION(".trec_buffer")` in a GSx block
+  owned by CPU1, address published over IPC like in Project A.
 - `TrecCommand`/`TrecStatus` as PODs in `ccs/common/shared_types/` with
-  `STATIC_ASSERT_SIZE_WORDS`, carried by `ipc::Mailbox`.
+  `STATIC_ASSERT_SIZE_WORDS`, carried by `ipc::Mailbox` (management only).
 - Mock and host unit tests per AGENTS.md §5.
 
 ## 7. Open points (summary)
@@ -252,11 +253,13 @@ Same interface, so the host and CPU2 do not care which project runs:
 1. Storage type of the voltage loop instance: int16 at 1 s (now), single at
    0.5 s, single at 1 s with Decimation 2, or single at 1 s / 10 kHz with a
    custom linker file (§2.4).
-2. Pre-trigger and internal triggers (later).
-3. Time-exact start via RPDO/SYNC on CANopen.
+2. Fixed GSx block for the buffer with a custom linker file (§2.4).
+3. Pre-trigger and internal triggers (later).
+4. Time-exact start via RPDO/SYNC on CANopen.
 
-Decided (2026-12-10): chunks over the IPC blocks (§1), the direct GSx read
-is not pursued for now. The block supports int16 and single storage.
+Decided (2026-12-10): only management over IPC; CPU2 reads the buffer
+directly from CPU1's GSx RAM (§1). The block supports int16 and single
+storage.
 
 Decided (2026-12-10): voltage loop instance records Vout and the current
 reference (§5); SCI upload speed (~20 s for 1 s of data) is acceptable.
