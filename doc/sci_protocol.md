@@ -84,6 +84,7 @@ host simple (send, wait for response with timeout, retry).
 | `0x0101` | VOLTAGE_MEASURED | R | float32 | V | `ctrl2com.voltageMeasured` |
 | `0x0102` | CURRENT_MEASURED | R | float32 | A | `ctrl2com.currentMeasured` |
 | `0x0103` | STATUS | R | uint32 | bit field **[OPEN]** | `ctrl2com.status` (added, exists on the bus) |
+| `0x0200`–`0x025F` | ScopeServer object | §5.1 | uint32 | | `ScopeCmd` / `ScopeStatus`, C code in `scope/` |
 
 - Range `0x0001–0x00FF`: writable parameters. Range `0x0100–0x01FF`: read-only
   measurements/status. Further ranges free for extensions (limits, calibration,
@@ -93,6 +94,35 @@ host simple (send, wait for response with timeout, retry).
 - The key table is intentionally "object dictionary"-like (read/write by
   index) so it maps 1:1 onto the later CANopen object dictionary (AGENTS.md
   §3.5).
+
+### 5.1 ScopeServer object (transient recorder)
+
+Key = `0x0200 + 0x10 * IdxOffset + sub`. `sciProtocol` forwards the range
+`0x0200–0x02FF` to `SCOPE_write()` / `SCOPE_read()` in `scope/ScopeServer.c`.
+
+| Key | Member | Access | Values |
+|---|---|---|---|
+| `0x0200` | trigger | R/W | 1 = disarm, 2 = arm, 3 = force |
+| `0x0211` | triggerSettings.channel | R/W | 1 to 16, must be enabled |
+| `0x0212` | triggerSettings.level | R/W | raw bits in the type of the channel (float32 or uint32) |
+| `0x0213` | triggerSettings.edge | R/W | 0 = rising, 1 = falling, 2 = both |
+| `0x0220` | triggerState | R | 1 = idle, 2 = armed, 3 = triggered |
+| `0x0231` | channelSettings.channel | R/W | 1 to 16, selects the channel for the next two |
+| `0x0232` | channelSettings.enable | R/W | 0 or 1, only channels that have a probe |
+| `0x0233` | channelSettings.downsampleFactor | R/W | 0 to 65535, 0 = 1 |
+| `0x0240` | dataIndex | R/W | 0 to 255, loads this slice |
+| `0x0250`–`0x025F` | dataSlice[0..15] | R | 8 records of 2 words |
+
+- Settings take effect with the next arm or force. Both clear the buffer.
+- A record is ID (bits 31 to 24) and time stamp (bits 23 to 0, 1.28 µs per
+  tick), then the raw value. ID 0 = empty, and everything after it is empty too.
+- The state returns to idle when the recording is done. The data can then be
+  read repeatedly until the next arm or force.
+- Error 5 (not allowed in current state): dataIndex while not idle, arm with a
+  trigger channel that is not enabled, force without an enabled channel, or
+  enabling a channel without a probe.
+- Probes in `LabPSU_CPU01`: 1 = current reference, 2 = current measurement,
+  3 = voltage reference, 4 = voltage measurement (all float32).
 
 ## 6. Value encoding
 
@@ -123,7 +153,9 @@ SCI RX ISR ──bytes──▶ RX ring buffer ──▶ receive context (1 ms t
   ISR rate vs. latency), plus RX error interrupt.
 - ISR: read all bytes currently in the RX FIFO (`SCI_readCharNonBlocking`,
   keep low 8 bits), push into a single-producer/single-consumer ring buffer
-  (e.g. 64 entries of `uint16_t`, one byte per entry because `char` is 16 bit).
+  (256 entries of `uint16_t`, one byte per entry because `char` is 16 bit).
+  The host may have up to 21 requests in flight; CPU2 answers them in order, one
+  per 1 ms step.
 - On ring buffer overflow: drop byte, increment `rxOverflowCount`.
 - On RX error (framing, parity, overrun, break): reset the SCI RX path
   (`SCI_performSoftwareReset`, clear FIFO), increment `rxErrorCount`.
@@ -160,11 +192,10 @@ for each byte b popped:
 
 ### 7.4 Transmit
 
-A response is 12 bytes and fits into the 16-byte SCI TX FIFO, so it can be
-written directly from the receive context as long as only one request is
-outstanding. If the host may pipeline requests, use a TX ring buffer plus TX
-FIFO interrupt. **[OPEN]** Proposal: direct FIFO write, host waits for each
-response.
+A response is 12 bytes and fits into the 16-byte SCI TX FIFO. CPU2 sends at most
+one per 1 ms step and writes it directly into the FIFO. At 115200 baud a frame
+takes 1.04 ms, so requests cannot arrive faster than they are answered. The host
+can therefore send several requests without waiting (§7.1).
 
 ### 7.5 Implementation target
 

@@ -2,10 +2,11 @@
 #
 #   cmake -S test -B build/test && cmake --build build/test && ctest --test-dir build/test
 #
-# Four parts:
+# Five parts:
 #  - labpsu_control_generated: the generated control code (control/generated/),
 #    compiled as C. Its headers are SYSTEM includes: they use `long long`,
 #    which -pedantic rejects in C++03, and they must not be edited.
+#  - labpsu_scope: the transient recorder (scope/), compiled as C.
 #  - labpsu_production_cxx03: production sources compiled as C++03 with
 #    -pedantic -Werror, to catch C++11 features that the C28x compiler rejects.
 #    Templates are instantiated in cxx03/, as they are only compiled when used.
@@ -38,6 +39,18 @@ target_include_directories(labpsu_control_generated SYSTEM PUBLIC
     ${GENERATED_DIR}/Voltage_Control
 )
 target_link_libraries(labpsu_control_generated PUBLIC m)
+
+# Transient recorder. On the target, ScopeServer.c runs on CPU2 and the others
+# on CPU1; here they share one buffer.
+add_library(labpsu_scope STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeBuffer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeProbe.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeServer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeShared.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeHost.c
+)
+target_include_directories(labpsu_scope PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../scope)
+target_compile_options(labpsu_scope PRIVATE -std=c99 -pedantic -Wall -Wextra -Werror)
 
 # Production code, built for the host against the fake driverlib.
 add_library(labpsu_production_cxx03 STATIC
@@ -86,6 +99,9 @@ add_executable(labpsu_unit_tests
     unit/PowerStagePwmTest.cpp
     unit/QueueStressTest.cpp
     unit/QueueTest.cpp
+    unit/ScopeBufferTest.cpp
+    unit/ScopeProbeTest.cpp
+    unit/ScopeServerTest.cpp
     unit/SyncCoresTest.cpp
     unit/TripZoneTest.cpp
     unit/VoltageLoopTest.cpp
@@ -93,16 +109,17 @@ add_executable(labpsu_unit_tests
 target_include_directories(labpsu_unit_tests PRIVATE fakes mocks)
 target_compile_features(labpsu_unit_tests PRIVATE cxx_std_17)
 find_package(Threads REQUIRED)
-target_link_libraries(labpsu_unit_tests PRIVATE labpsu_production_cxx03 GTest::gmock_main Threads::Threads)
+target_link_libraries(labpsu_unit_tests PRIVATE labpsu_production_cxx03 labpsu_scope GTest::gmock_main Threads::Threads)
 
 # Integration tests: several real classes together, hardware mocked at the HAL
 # interfaces.
 add_executable(labpsu_integration_tests
     integration/ControlTaskIntegrationTest.cpp
+    integration/ScopeIntegrationTest.cpp
 )
 target_include_directories(labpsu_integration_tests PRIVATE fakes mocks)
 target_compile_features(labpsu_integration_tests PRIVATE cxx_std_17)
-target_link_libraries(labpsu_integration_tests PRIVATE labpsu_production_cxx03 GTest::gmock_main Threads::Threads)
+target_link_libraries(labpsu_integration_tests PRIVATE labpsu_production_cxx03 labpsu_scope GTest::gmock_main Threads::Threads)
 
 include(GoogleTest)
 gtest_discover_tests(labpsu_unit_tests)

@@ -78,6 +78,10 @@ def open_serial(cfg: SerialConfig) -> Port:
     )
 
 
+# Requests that may wait in the receive buffer of CPU2 (255 bytes, 12 per frame).
+BATCH_WINDOW = 16
+
+
 class Link:
     def __init__(
         self,
@@ -86,7 +90,7 @@ class Link:
     ) -> None:
         self._events = events
         self._port_factory = port_factory
-        self._requests: queue.Queue[Frame] = queue.Queue()
+        self._requests: queue.Queue[Frame | list[Frame]] = queue.Queue()
         self._port: Port | None = None
         self._cfg: SerialConfig | None = None
         self._thread: threading.Thread | None = None
@@ -132,6 +136,12 @@ class Link:
     def submit(self, request: Frame) -> None:
         self._requests.put(request)
 
+    def submit_batch(self, requests: list[Frame]) -> None:
+        """Send several requests without waiting for each response. Every request
+        gets its ResultEvent, in order. After an error the whole batch is
+        repeated, so repeating it must be harmless."""
+        self._requests.put(list(requests))
+
     def _drop_requests(self) -> None:
         while True:
             try:
@@ -149,7 +159,10 @@ class Link:
                     continue
                 self._busy = True
                 try:
-                    self._transact(request)
+                    if isinstance(request, list):
+                        self._transact_batch(request)
+                    else:
+                        self._transact(request)
                 finally:
                     self._busy = False
         except (serial.SerialException, OSError) as exc:
@@ -161,7 +174,8 @@ class Link:
         assert self._cfg is not None
         attempts = self._cfg.retries + 1
         for attempt in range(1, attempts + 1):
-            self._read_unsolicited()  # do not mistake stale bytes for the answer
+            if self._port.in_waiting:  # a read without data would wait for the port timeout
+                self._read_unsolicited()  # do not mistake stale bytes for the answer
             raw = request.encode()
             self._port.write(raw)
             self._events.put(LogEvent("tx", request.describe(), raw))
@@ -174,6 +188,57 @@ class Link:
                 LogEvent("warn", f"No response to {request.describe()} (attempt {attempt}/{attempts})")
             )
         self._events.put(ResultEvent(request, None, Status.TIMEOUT))
+
+    def _transact_batch(self, requests: list[Frame]) -> None:
+        assert self._cfg is not None
+        attempts = self._cfg.retries + 1
+        for attempt in range(1, attempts + 1):
+            if self._port.in_waiting:
+                self._read_unsolicited()
+            responses = self._exchange(requests)
+            if len(responses) == len(requests):
+                for request, response in zip(requests, responses):
+                    status = Status.NACK if response.command == Command.NACK else Status.ACK
+                    self._events.put(ResultEvent(request, response, status))
+                return
+            if self._stop.is_set():
+                break
+            self._events.put(LogEvent("warn", f"{len(responses)} of {len(requests)} responses (attempt {attempt}/{attempts})"))
+            self._drain()
+        for request in requests:
+            self._events.put(ResultEvent(request, None, Status.TIMEOUT))
+
+    def _exchange(self, requests: list[Frame]) -> list[Frame]:
+        """Returns the responses up to the first missing one."""
+        responses: list[Frame] = []
+        sent = 0
+        deadline = time.monotonic() + self._cfg.response_timeout
+        while len(responses) < len(requests) and not self._stop.is_set():
+            burst = requests[sent : len(responses) + BATCH_WINDOW]
+            if burst:
+                self._port.write(b"".join(request.encode() for request in burst))
+                for request in burst:
+                    self._events.put(LogEvent("tx", request.describe(), request.encode()))
+                sent += len(burst)
+            frames = self._receive()
+            for frame in frames:
+                if len(responses) == sent or not frame.answers(requests[len(responses)]):
+                    return responses
+                responses.append(frame)
+                self._events.put(LogEvent("rx", frame.describe(), frame.encode()))
+            if frames:
+                deadline = time.monotonic() + self._cfg.response_timeout
+            elif time.monotonic() > deadline:
+                break
+        return responses
+
+    def _drain(self) -> None:
+        """Wait until CPU2 has answered everything it has received."""
+        quiet_since = time.monotonic()
+        while time.monotonic() - quiet_since < 0.1 and not self._stop.is_set():
+            if self._port.read(self._port.in_waiting or 1):
+                quiet_since = time.monotonic()
+        self._assembler.reset()
 
     def _wait_for(self, request: Frame) -> Frame | None:
         deadline = time.monotonic() + self._cfg.response_timeout

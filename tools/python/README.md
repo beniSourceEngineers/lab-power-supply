@@ -27,6 +27,19 @@ uv run labpsu-sci --sim                 # preselect the simulator
 On Linux the user needs access to the serial device (group `dialout` or
 `uucp`, depending on the distribution).
 
+## Transient recorder
+
+`labpsu-scope` (class `ScopeMonitor`) sets up the recorder, waits for the
+recording, fetches the data slices one by one and writes a CSV file:
+
+```sh
+uv run labpsu-scope --port COM5 --channel 1 --channel 2/2 --trigger 1 --level 2.5
+uv run labpsu-scope --sim --channel 1     # no trigger: record at once
+```
+
+`2/2` is channel 2 with downsample factor 2. The serial port can only be used by
+one program, so disconnect the GUI first.
+
 ## Tests
 
 ```sh
@@ -40,6 +53,7 @@ uv run pytest
 | `src/labpsu_sci/protocol.py` | Frame, commands, keys, value encoding, frame assembler (sliding window, §7.2) |
 | `src/labpsu_sci/transport.py` | Serial link thread: one request at a time, waits for the matching response |
 | `src/labpsu_sci/simulator.py` | Simulated CPU2 behind a `serial.Serial`-like interface |
+| `src/labpsu_sci/scope_monitor.py` | `ScopeMonitor`: control and download of the transient recorder |
 | `src/labpsu_sci/gui.py` | Dear PyGui front end |
 
 When keys or commands change in `doc/sci_protocol.md`, update `KEYS` /
