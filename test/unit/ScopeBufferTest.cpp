@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "scope_buffer.h"
-#include "scope_port.h"
+#include "ScopeBuffer.h"
+#include "ScopePort.h"
 
 namespace {
 

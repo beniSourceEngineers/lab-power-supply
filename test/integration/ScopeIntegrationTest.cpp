@@ -5,10 +5,10 @@
 #include <map>
 #include <vector>
 
-#include "scope_ipc.h"
-#include "scope_port.h"
-#include "scope_probe.h"
-#include "scope_server.h"
+#include "ScopeIpc.h"
+#include "ScopePort.h"
+#include "ScopeProbe.h"
+#include "ScopeServer.h"
 
 namespace {
 

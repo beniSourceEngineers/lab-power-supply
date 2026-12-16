@@ -40,14 +40,14 @@ target_include_directories(labpsu_control_generated SYSTEM PUBLIC
 )
 target_link_libraries(labpsu_control_generated PUBLIC m)
 
-# Transient recorder. On the target, scope_server.c runs on CPU2 and the others
+# Transient recorder. On the target, ScopeServer.c runs on CPU2 and the others
 # on CPU1; here they share one buffer.
 add_library(labpsu_scope STATIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_buffer.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_probe.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_server.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_shared.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_host.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeBuffer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeProbe.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeServer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeShared.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/ScopeHost.c
 )
 target_include_directories(labpsu_scope PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../scope)
 target_compile_options(labpsu_scope PRIVATE -std=c99 -pedantic -Wall -Wextra -Werror)

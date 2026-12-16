@@ -1,11 +1,11 @@
-#include "scope_server.h"
-#include "scope_ipc.h"
+#include "ScopeServer.h"
+#include "ScopeIpc.h"
 
 #ifdef __TMS320C28XX__
-/* CPU1 owns and allocates the buffer (scope_buffer.c). CPU2 can only read it. */
+/* CPU1 owns and allocates the buffer (ScopeBuffer.c). CPU2 can only read it. */
 #define SCOPE_RECORDS ((const volatile ScopeRecord *)SCOPE_RAM_ADDR)
 #else
-#include "scope_buffer.h"
+#include "ScopeBuffer.h"
 #define SCOPE_RECORDS scopeRam
 #endif
 

@@ -1,5 +1,5 @@
-#include "scope_buffer.h"
-#include "scope_port.h"
+#include "ScopeBuffer.h"
+#include "ScopePort.h"
 
 #ifdef __TMS320C28XX__
 #pragma DATA_SECTION(scopeRam, "scope_ram")

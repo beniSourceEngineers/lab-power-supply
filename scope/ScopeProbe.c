@@ -1,6 +1,6 @@
-#include "scope_probe.h"
-#include "scope_buffer.h"
-#include "scope_port.h"
+#include "ScopeProbe.h"
+#include "ScopeBuffer.h"
+#include "ScopePort.h"
 
 #ifdef __TMS320C28XX__
 #pragma CODE_SECTION(SCOPE_probeSampleF32, ".TI.ramfunc")

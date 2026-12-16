@@ -2,7 +2,7 @@
 #ifndef SCOPE_PROBE_H
 #define SCOPE_PROBE_H
 
-#include "scope_shared.h"
+#include "ScopeShared.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
-#include "scope_buffer.h"
-#include "scope_ipc.h"
-#include "scope_server.h"
+#include "ScopeBuffer.h"
+#include "ScopeIpc.h"
+#include "ScopeServer.h"
 
 namespace {
 

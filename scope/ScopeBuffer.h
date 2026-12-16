@@ -5,7 +5,7 @@
 #ifndef SCOPE_BUFFER_H
 #define SCOPE_BUFFER_H
 
-#include "scope_shared.h"
+#include "ScopeShared.h"
 
 #ifdef __cplusplus
 extern "C" {

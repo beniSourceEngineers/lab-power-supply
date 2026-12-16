@@ -1,4 +1,4 @@
-#include "scope_shared.h"
+#include "ScopeShared.h"
 
 /* Not 0, so that a cleared message RAM is invalid. */
 #define CHECK_START 0x5C0BU

@@ -98,7 +98,7 @@ host simple (send, wait for response with timeout, retry).
 ### 5.1 ScopeServer object (transient recorder)
 
 Key = `0x0200 + 0x10 * IdxOffset + sub`. `sciProtocol` forwards the range
-`0x0200–0x02FF` to `SCOPE_write()` / `SCOPE_read()` in `scope/scope_server.c`.
+`0x0200–0x02FF` to `SCOPE_write()` / `SCOPE_read()` in `scope/ScopeServer.c`.
 
 | Key | Member | Access | Values |
 |---|---|---|---|

@@ -2,8 +2,8 @@
 
 #include <cstring>
 
-#include "scope_buffer.h"
-#include "scope_probe.h"
+#include "ScopeBuffer.h"
+#include "ScopeProbe.h"
 
 namespace {
 
