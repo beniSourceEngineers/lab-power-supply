@@ -21,7 +21,7 @@ import sys
 import time
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 from labpsu_sci.protocol import NACK_ERRORS, Command, Frame, ValueType, decode_value, encode_value
 from labpsu_sci.transport import ConnectionEvent, Link, Port, ResultEvent, SerialConfig, Status, open_serial
@@ -40,6 +40,7 @@ KEY_DATA_SLICE = 0x0250
 SLICE_WORDS = 16
 NUM_SLICES = 256
 NUM_CHANNELS = 16
+SLICES_PER_BATCH = 8
 TICK_SECONDS = 256 / 200e6  # time stamp: IPC counter (200 MHz) >> 8
 TICK_MODULO = 1 << 24
 
@@ -138,16 +139,15 @@ class ScopeMonitor:
 
     def read_slice(self, index: int) -> list[int]:
         """One data slice: 16 words, 8 pairs of ID/time stamp and value."""
-        self._write(KEY_DATA_INDEX, index)
-        return [self._read(KEY_DATA_SLICE + i) for i in range(SLICE_WORDS)]
+        return self._read_slices([index])[0]
 
     def slices(self) -> Iterator[list[int]]:
         """All slices with data, one by one. The buffer is filled from the start."""
-        for index in range(NUM_SLICES):
-            words = self.read_slice(index)
-            if words[0] >> 24 == 0:
-                return
-            yield words
+        for first in range(0, NUM_SLICES, SLICES_PER_BATCH):
+            for words in self._read_slices(range(first, min(first + SLICES_PER_BATCH, NUM_SLICES))):
+                if words[0] >> 24 == 0:
+                    return
+                yield words
 
     def download(self, progress: Callable[[int], None] | None = None) -> list[Record]:
         words: list[int] = []
@@ -172,6 +172,18 @@ class ScopeMonitor:
             records.append(Record(channel, ticks * TICK_SECONDS, decode_value(self._type(channel), raw)))
         return records
 
+    def _read_slices(self, indices: Iterable[int]) -> list[list[int]]:
+        """Sends the requests of several slices without waiting for each response."""
+        requests = []
+        for index in indices:
+            requests.append(Frame(Command.WRITE, KEY_DATA_INDEX, index))
+            requests += [Frame(Command.READ, KEY_DATA_SLICE + i) for i in range(SLICE_WORDS)]
+        self._check_link()
+        self._link.submit_batch(requests)
+        values = [self._result(request) for request in requests]
+        size = SLICE_WORDS + 1
+        return [values[i + 1 : i + size] for i in range(0, len(values), size)]
+
     def _type(self, channel: int) -> ValueType:
         return self._types.get(channel, ValueType.FLOAT32)
 
@@ -182,9 +194,15 @@ class ScopeMonitor:
         self._transact(Frame(Command.WRITE, key, int(value)))
 
     def _transact(self, request: Frame) -> int:
+        self._check_link()
+        self._link.submit(request)
+        return self._result(request)
+
+    def _check_link(self) -> None:
         if not self._link.is_open:
             raise ScopeError("not connected")
-        self._link.submit(request)
+
+    def _result(self, request: Frame) -> int:
         while True:
             event = self._events.get()
             if isinstance(event, ConnectionEvent) and not event.connected:

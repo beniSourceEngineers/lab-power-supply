@@ -81,3 +81,41 @@ def test_timeout_with_retries():
     assert ev.response is None
     assert sum(isinstance(e, LogEvent) and e.kind == "tx" for e in seen) == 3
     assert isinstance(events.get_nowait(), ConnectionEvent)
+
+
+class LossyPort(SimulatedPort):
+    """Loses one request of the first batch."""
+
+    writes = 0
+
+    def write(self, data):
+        self.writes += 1
+        if self.writes == 1:
+            return super().write(data[:24] + data[36:])
+        return super().write(data)
+
+
+@pytest.mark.parametrize("port", [SimulatedPort, LossyPort])
+def test_batch_is_answered_in_order(port):
+    events = queue.Queue()
+    link = Link(events, port_factory=port)
+    link.open(SerialConfig(port="sim", response_timeout=0.1, retries=1))
+    try:
+        requests = [Frame(Command.WRITE, 0x0001 + i % 2, encode_value(ValueType.FLOAT32, i % 5)) for i in range(40)]
+        link.submit_batch(requests)
+        results = [next_result(events) for _ in requests]
+    finally:
+        link.close()
+    assert [r.request for r in results] == requests
+    assert [r.response.value for r in results] == [r.value for r in requests]
+
+
+def test_batch_timeout():
+    events = queue.Queue()
+    link = Link(events, port_factory=lambda cfg: SilentPort())
+    link.open(SerialConfig(port="silent", response_timeout=0.05))
+    try:
+        link.submit_batch([Frame(Command.READ, 0x0001), Frame(Command.READ, 0x0002)])
+        assert [next_result(events).status for _ in range(2)] == [Status.TIMEOUT] * 2
+    finally:
+        link.close()

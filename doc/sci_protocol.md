@@ -153,7 +153,9 @@ SCI RX ISR ──bytes──▶ RX ring buffer ──▶ receive context (1 ms t
   ISR rate vs. latency), plus RX error interrupt.
 - ISR: read all bytes currently in the RX FIFO (`SCI_readCharNonBlocking`,
   keep low 8 bits), push into a single-producer/single-consumer ring buffer
-  (e.g. 64 entries of `uint16_t`, one byte per entry because `char` is 16 bit).
+  (256 entries of `uint16_t`, one byte per entry because `char` is 16 bit).
+  The host may have up to 21 requests in flight; CPU2 answers them in order, one
+  per 1 ms step.
 - On ring buffer overflow: drop byte, increment `rxOverflowCount`.
 - On RX error (framing, parity, overrun, break): reset the SCI RX path
   (`SCI_performSoftwareReset`, clear FIFO), increment `rxErrorCount`.
@@ -190,11 +192,10 @@ for each byte b popped:
 
 ### 7.4 Transmit
 
-A response is 12 bytes and fits into the 16-byte SCI TX FIFO, so it can be
-written directly from the receive context as long as only one request is
-outstanding. If the host may pipeline requests, use a TX ring buffer plus TX
-FIFO interrupt. **[OPEN]** Proposal: direct FIFO write, host waits for each
-response.
+A response is 12 bytes and fits into the 16-byte SCI TX FIFO. CPU2 sends at most
+one per 1 ms step and writes it directly into the FIFO. At 115200 baud a frame
+takes 1.04 ms, so requests cannot arrive faster than they are answered. The host
+can therefore send several requests without waiting (§7.1).
 
 ### 7.5 Implementation target
 
