@@ -134,7 +134,7 @@ static uint16_t write_channel_settings(uint16_t sub, uint32_t value)
                 enableMask &= ~bit;
                 return SCOPE_OK;
             }
-            /* Without a probe its share of the buffer would never fill up. */
+            /* Without a probe nothing would be recorded for this channel. */
             if ((probes.channelMask & bit) == 0U)
             {
                 return SCOPE_ERR_NOT_ALLOWED;

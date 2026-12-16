@@ -146,20 +146,17 @@ class SimulatedScope:
         return 0
 
     def _record(self) -> None:
-        share = self.RECORDS // len(self._enabled)
-        free = dict.fromkeys(sorted(self._enabled), share)
         words: list[int] = []
         sample = 0
         start = 0xFFFF00  # the time stamp wraps during the recording
-        while any(free.values()):
+        while len(words) < 2 * self.RECORDS:
             stamp = (start + sample * self.TICKS_PER_SAMPLE) & 0xFFFFFF
-            for ch, left in free.items():
-                if left and sample % max(1, self._downsample[ch]) == 0:
+            for ch in sorted(self._enabled):
+                if sample % max(1, self._downsample[ch]) == 0:
                     value = ch * math.sin(2 * math.pi * sample / 200)
                     words += [(ch << 24) | stamp, encode_value(ValueType.FLOAT32, value)]
-                    free[ch] -= 1
             sample += 1
-        self._buffer = words + [0] * (2 * self.RECORDS - len(words))
+        self._buffer = words[: 2 * self.RECORDS]
 
 
 class SimulatedPort:

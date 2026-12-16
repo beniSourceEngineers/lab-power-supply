@@ -178,27 +178,29 @@ TEST_F(ScopeProbeTest, TriggerSeesSamplesThatDownsamplingWouldSkip) {
     EXPECT_EQ(5.0F, number(scopeRam[0].data));
 }
 
-TEST_F(ScopeProbeTest, DownsampledProbeRecordsLongerAndTheOtherStopsEarlier) {
+TEST_F(ScopeProbeTest, DownsampledProbeCoversTheSameTimeWithFewerRecords) {
     cmd.enableMask = 0x3U;
-    cmd.downsample[1] = 2U;
+    cmd.downsample[1] = 100U;
     send(SCOPE_CMD_FORCE);
 
     unsigned cycles = 0;
-    unsigned lastA = 0;
-    unsigned lastB = 0;
-    unsigned used = 0;
     while (step() == SCOPE_STATE_TRIGGERED) {
         SCOPE_probeSampleU32(1U, cycles);
         SCOPE_probeSampleU32(2U, cycles);
-        for (; used < SCOPE_NUM_RECORDS && idOf(used) != 0U; ++used) {
-            (idOf(used) == 1U ? lastA : lastB) = scopeRam[used].data;
-        }
         ASSERT_LT(++cycles, 5000U);
     }
 
-    EXPECT_EQ(1023U, lastA);        // 1024 samples, every cycle
-    EXPECT_EQ(2046U, lastB);        // 1024 samples, every second cycle
-    EXPECT_EQ(2048U, used);
+    unsigned count[3] = {};
+    unsigned last[3] = {};
+    for (unsigned i = 0; i < SCOPE_NUM_RECORDS; ++i) {
+        ASSERT_TRUE(idOf(i) == 1U || idOf(i) == 2U);
+        ++count[idOf(i)];
+        last[idOf(i)] = scopeRam[i].data;
+    }
+    EXPECT_EQ(2027U, count[1]);
+    EXPECT_EQ(21U, count[2]);
+    EXPECT_EQ(2026U, last[1]);
+    EXPECT_EQ(2000U, last[2]);       // the next one would be 2100
 }
 
 TEST_F(ScopeProbeTest, DownsampleZeroMeansOne) {

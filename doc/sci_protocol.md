@@ -116,6 +116,9 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. `sciProtocol` forwards the range
 - Settings take effect with the next arm or force. Both clear the buffer.
 - A record is ID (bits 31 to 24) and time stamp (bits 23 to 0, 1.28 µs per
   tick), then the raw value. ID 0 = empty, and everything after it is empty too.
+- All channels cover the same time span: the recording ends when the buffer
+  (2048 records) is full. A channel with downsample factor N stores 1/N of the
+  records of a channel with factor 1.
 - The state returns to idle when the recording is done. The data can then be
   read repeatedly until the next arm or force.
 - Error 5 (not allowed in current state): dataIndex while not idle, arm with a
