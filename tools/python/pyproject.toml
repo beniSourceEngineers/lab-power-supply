@@ -11,6 +11,7 @@ dependencies = [
 
 [project.scripts]
 labpsu-sci = "labpsu_sci.gui:main"
+labpsu-scope = "labpsu_sci.scope_monitor:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

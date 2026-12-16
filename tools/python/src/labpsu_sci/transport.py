@@ -161,7 +161,8 @@ class Link:
         assert self._cfg is not None
         attempts = self._cfg.retries + 1
         for attempt in range(1, attempts + 1):
-            self._read_unsolicited()  # do not mistake stale bytes for the answer
+            if self._port.in_waiting:  # a read without data would wait for the port timeout
+                self._read_unsolicited()  # do not mistake stale bytes for the answer
             raw = request.encode()
             self._port.write(raw)
             self._events.put(LogEvent("tx", request.describe(), raw))

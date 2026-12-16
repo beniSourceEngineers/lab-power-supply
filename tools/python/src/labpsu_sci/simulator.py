@@ -7,6 +7,7 @@ hardware. The limits below are simulator assumptions, not the real ratings
 
 from __future__ import annotations
 
+import math
 import random
 import threading
 import time
@@ -30,6 +31,136 @@ LIMITS = {
 }
 LOAD_OHM = 10.0
 
+SCOPE_KEYS = range(0x0200, 0x0300)
+
+
+class SimulatedScope:
+    """Transient recorder (scope/): same object, limits and buffer layout as the
+    firmware. The recorded values are sine waves and every edge is found."""
+
+    RECORDS = 2048
+    PROBES = (1, 2, 3, 4)
+    ARMED_SECONDS = 0.05
+    RECORDING_SECONDS = 0.05
+    TICKS_PER_SAMPLE = 78  # 100 us
+
+    def __init__(self) -> None:
+        self._trigger = 0
+        self._trigger_settings = {1: 0, 2: 0, 3: 0}  # channel, level, edge
+        self._selected = 1
+        self._enabled: set[int] = set()
+        self._downsample = {ch: 1 for ch in range(1, 17)}
+        self._index = 0
+        self._slice = [0] * 16
+        self._buffer = [0] * (2 * self.RECORDS)
+        self._triggered_at = 0.0
+        self._done_at = 0.0
+
+    def state(self) -> int:
+        now = time.monotonic()
+        if now >= self._done_at:
+            return 1
+        return 2 if now < self._triggered_at else 3
+
+    def read(self, key: int) -> tuple[int, int]:
+        """Returns (error code, value)."""
+        obj, sub = (key >> 4) & 0xF, key & 0xF
+        if obj == 1 and sub in self._trigger_settings:
+            return 0, self._trigger_settings[sub]
+        if obj == 3 and 1 <= sub <= 3:
+            ch = self._selected
+            return 0, (ch, int(ch in self._enabled), self._downsample[ch])[sub - 1]
+        if obj == 5:
+            return 0, self._slice[sub]
+        values = {0: self._trigger, 2: self.state(), 4: self._index}
+        if sub == 0 and obj in values:
+            return 0, values[obj]
+        return 2, 0
+
+    def write(self, key: int, value: int) -> int:
+        """Returns the error code, 0 = ok."""
+        obj, sub = (key >> 4) & 0xF, key & 0xF
+        if obj == 5 or (obj, sub) == (2, 0):
+            return 3
+        if (obj, sub) == (0, 0):
+            return self._command(value)
+        if (obj, sub) == (4, 0):
+            return self._select_slice(value)
+        if obj == 1 and sub in self._trigger_settings:
+            if (sub == 1 and not 1 <= value <= 16) or (sub == 3 and value > 2):
+                return 4
+            self._trigger_settings[sub] = value
+            return 0
+        if obj == 3 and 1 <= sub <= 3:
+            return self._set_channel(sub, value)
+        return 2
+
+    def _set_channel(self, sub: int, value: int) -> int:
+        if sub == 1:
+            if not 1 <= value <= 16:
+                return 4
+            self._selected = value
+        elif sub == 2:
+            if value > 1:
+                return 4
+            if value and self._selected not in self.PROBES:
+                return 5
+            (self._enabled.add if value else self._enabled.discard)(self._selected)
+        else:
+            if value > 0xFFFF:
+                return 4
+            self._downsample[self._selected] = value
+        return 0
+
+    def _command(self, value: int) -> int:
+        now = time.monotonic()
+        if value == 1:
+            self._triggered_at = self._done_at = now
+        elif value == 2:
+            if self._trigger_settings[1] not in self._enabled:
+                return 5
+            self._record()
+            self._triggered_at = now + self.ARMED_SECONDS
+            self._done_at = self._triggered_at + self.RECORDING_SECONDS
+        elif value == 3:
+            state = self.state()
+            if state == 1:
+                if not self._enabled:
+                    return 5
+                self._record()
+            if state != 3:
+                self._triggered_at = now
+                self._done_at = now + self.RECORDING_SECONDS
+        else:
+            return 4
+        self._trigger = value
+        return 0
+
+    def _select_slice(self, value: int) -> int:
+        if value >= self.RECORDS // 8:
+            return 4
+        if self.state() != 1:
+            return 5
+        self._index = value
+        self._slice = self._buffer[16 * value : 16 * (value + 1)]
+        return 0
+
+    def _record(self) -> None:
+        share = self.RECORDS // len(self._enabled)
+        free = dict.fromkeys(sorted(self._enabled), share)
+        words: list[int] = []
+        sample = 0
+        start = 0xFFFF00  # the time stamp wraps during the recording
+        while any(free.values()):
+            stamp = (start + sample * self.TICKS_PER_SAMPLE) & 0xFFFFFF
+            for ch, left in free.items():
+                if left and sample % max(1, self._downsample[ch]) == 0:
+                    value = ch * math.sin(2 * math.pi * sample / 200)
+                    words += [(ch << 24) | stamp, encode_value(ValueType.FLOAT32, value)]
+                    free[ch] -= 1
+            sample += 1
+        self._buffer = words + [0] * (2 * self.RECORDS - len(words))
+
 
 class SimulatedPort:
     def __init__(self, cfg: SerialConfig | None = None) -> None:
@@ -42,6 +173,7 @@ class SimulatedPort:
             0x0003: 0,
             0x0004: 1,
         }
+        self._scope = SimulatedScope()
 
     @property
     def in_waiting(self) -> int:
@@ -70,6 +202,8 @@ class SimulatedPort:
         kd = KEYS_BY_CODE.get(req.key)
         if req.command not in (Command.READ, Command.WRITE):
             return Frame(Command.NACK, req.key, 1)
+        if req.key in SCOPE_KEYS:
+            return self._handle_scope(req)
         if kd is None:
             return Frame(Command.NACK, req.key, 2)
         if req.command == Command.READ:
@@ -81,6 +215,15 @@ class SimulatedPort:
             return Frame(Command.NACK, req.key, 4)
         self._params[req.key] = req.value
         return Frame(Command.WRITE_ACK, req.key, req.value)
+
+    def _handle_scope(self, req: Frame) -> Frame:
+        if req.command == Command.READ:
+            error, value = self._scope.read(req.key)
+            response = Command.READ_RESP
+        else:
+            error, value = self._scope.write(req.key, req.value), req.value
+            response = Command.WRITE_ACK
+        return Frame(Command.NACK, req.key, error) if error else Frame(response, req.key, value)
 
     def _read(self, key: int) -> int:
         if key in self._params:
