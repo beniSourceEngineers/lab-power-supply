@@ -1,13 +1,13 @@
 function copy_ipc_buses_to_base()
 %COPY_IPC_BUSES_TO_BASE Copy IPC bus definitions from ipc.sldd to the base workspace.
-%   Copies com2ctrl and ctrl2com (and any nested Bus types they reference
+%   Copies com2ctrl, ctrl2com, ScopeCmd and ScopeStatus (and any nested Bus types they reference
 %   that are defined in ipc.sldd) into the base workspace under the same names.
 
-ddPath = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'data', 'ipc.sldd');
+ddPath = fullfile(fileparts(mfilename('fullpath')), 'data', 'ipc.sldd');
 dd = Simulink.data.dictionary.open(ddPath);
 ddSec = getSection(dd, 'Design Data');
 
-pending = {'com2ctrl', 'ctrl2com'};
+pending = {'com2ctrl', 'ctrl2com', 'ScopeCmd', 'ScopeStatus'};
 copied = {};
 while ~isempty(pending)
     name = pending{1};
