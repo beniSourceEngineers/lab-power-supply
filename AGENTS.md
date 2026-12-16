@@ -56,6 +56,9 @@ lab-power-supply/
 │       ├── CurrentLoop/
 │       └── shared/            ← shared utils / rtwtypes.h
 │
+├── scope/                     ← transient recorder, handwritten C: probes on
+│                                CPU1, scope on CPU2 (§3.8)
+│
 ├── simulink_full/             ← PROJECT A: fully generated reference
 │   ├── LabPsu_CPU1.slx        ← top model with C2000 blockset I/O, references
 │   ├── LabPsu_CPU2.slx          control/models/* via Model blocks
@@ -231,6 +234,17 @@ Project B explores two variants and compares them:
   dependencies.
 - The migration guide (Phase 9) compares both variants: readability, testing,
   code size, execution time, and the effort to change behaviour.
+
+### 3.8 Transient recorder: handwritten C in Project A
+
+The transient recorder (`scope/`) is the exception to "Project A is fully
+generated". It is plain C, called from C Caller and C Function blocks directly
+in `LabPSU_CPU01` and `LabPSU_CPU02` (no Simulink library, no S-Functions), and
+tested on the host in `test/unit/`.
+
+- Probes store ID + data in one fixed section of GS RAM (`scope_ram.cmd`, GS7
+  and GS8). Only CPU1 owns and writes it; CPU2 reads it directly when idle.
+- Probe blocks belong in the top models, not in `control/models/`.
 
 ---
 
