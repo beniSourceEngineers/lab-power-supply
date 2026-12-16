@@ -49,6 +49,7 @@ typedef struct
     uint16_t trigChannel;
     uint16_t edge;
     uint16_t downsample[SCOPE_NUM_CHANNELS];
+    uint16_t check;                  /* scope_cmd_check() */
 } ScopeCmd;
 
 /* CPU1 to CPU2 */
@@ -57,6 +58,19 @@ typedef struct
     uint32_t channelMask;            /* channels that have a running probe */
     uint16_t ackSeq;                 /* seq of the last command handled */
     uint16_t state;
+    uint16_t check;                  /* scope_status_check() */
 } ScopeStatus;
+
+/* Checksum over the other members. The IPC Read block can return undefined
+ * data before the other core has written for the first time, and its lock does
+ * not fully exclude a read during a write. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+uint16_t scope_cmd_check(const ScopeCmd *cmd);
+uint16_t scope_status_check(const ScopeStatus *status);
+#ifdef __cplusplus
+}
+#endif
 
 #endif

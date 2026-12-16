@@ -46,7 +46,8 @@ add_library(labpsu_scope STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_buffer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_probe.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_server.c
-    fakes/ScopeHostTick.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_shared.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../scope/scope_host.c
 )
 target_include_directories(labpsu_scope PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../scope)
 target_compile_options(labpsu_scope PRIVATE -std=c99 -pedantic -Wall -Wextra -Werror)

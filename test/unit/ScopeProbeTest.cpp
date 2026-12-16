@@ -33,7 +33,7 @@ protected:
         for (uint16_t& d : cmd.downsample) {
             d = 1U;
         }
-        probe_manager_step(&cmd, &status);
+        step();
     }
 
     uint16_t send(uint16_t command) {
@@ -43,6 +43,7 @@ protected:
     }
 
     uint16_t step() {
+        cmd.check = scope_cmd_check(&cmd);
         probe_manager_step(&cmd, &status);
         return status.state;
     }
@@ -76,6 +77,25 @@ TEST_F(ScopeProbeTest, CommandRunsOncePerSeq) {
     EXPECT_EQ(cmd.seq, status.ackSeq);
     cmd.command = SCOPE_CMD_DISARM; // same seq: not a new command
     EXPECT_EQ(SCOPE_STATE_ARMED, step());
+}
+
+TEST_F(ScopeProbeTest, DamagedCommandIsIgnored) {
+    cmd.command = SCOPE_CMD_FORCE;
+    cmd.seq++;
+    cmd.check = scope_cmd_check(&cmd);
+    cmd.downsample[3]++; // torn read: not everything is from the same write
+    probe_manager_step(&cmd, &status);
+    EXPECT_EQ(SCOPE_STATE_IDLE, status.state);
+    EXPECT_NE(cmd.seq, status.ackSeq);
+}
+
+TEST_F(ScopeProbeTest, RestartOfCpu1DoesNotRepeatTheLastCommand) {
+    EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
+    probe_manager_init();
+    probe_sample_u32(1U, 0U);
+    EXPECT_EQ(SCOPE_STATE_IDLE, step());
+    EXPECT_EQ(cmd.seq, status.ackSeq);
+    EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
 }
 
 TEST_F(ScopeProbeTest, RisingEdgeStoresTheTriggerSampleFirst) {

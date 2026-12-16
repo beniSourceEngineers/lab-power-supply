@@ -12,6 +12,11 @@ protected:
         scope_init();
         status.channelMask = 0x3U;
         status.state = SCOPE_STATE_IDLE;
+        step();
+    }
+
+    void step() {
+        status.check = scope_status_check(&status);
         scope_step(&status, &cmd);
     }
 
@@ -27,10 +32,10 @@ protected:
     }
 
     void acknowledge(uint16_t state) {
-        scope_step(&status, &cmd);
+        step();
         status.ackSeq = cmd.seq;
         status.state = state;
-        scope_step(&status, &cmd);
+        step();
     }
 
     ScopeStatus status;
@@ -51,13 +56,13 @@ TEST_F(ScopeServerTest, SettingsReachCpu1OnlyTogetherWithArm) {
     scope_write(SCOPE_OBJ_TRIGGER_SETTINGS, 2U, 0x3F800000U);
     scope_write(SCOPE_OBJ_TRIGGER_SETTINGS, 3U, SCOPE_EDGE_FALLING);
     const uint16_t seq = cmd.seq;
-    scope_step(&status, &cmd);
+    step();
     EXPECT_EQ(seq, cmd.seq);
     EXPECT_EQ(0U, cmd.enableMask);
 
     EXPECT_EQ(SCOPE_OK, scope_write(SCOPE_OBJ_TRIGGER, 0U, SCOPE_CMD_ARM));
     scope_write(SCOPE_OBJ_TRIGGER_SETTINGS, 2U, 0U); // too late for this arm
-    scope_step(&status, &cmd);
+    step();
 
     EXPECT_EQ(seq + 1U, cmd.seq);
     EXPECT_EQ(SCOPE_CMD_ARM, cmd.command);
@@ -74,7 +79,7 @@ TEST_F(ScopeServerTest, OldStateIsHiddenUntilArmIsAcknowledged) {
     scope_write(SCOPE_OBJ_TRIGGER_SETTINGS, 1U, 1U);
     scope_write(SCOPE_OBJ_TRIGGER, 0U, SCOPE_CMD_ARM);
     EXPECT_EQ(SCOPE_STATE_ARMED, read(SCOPE_OBJ_TRIGGER_STATE));
-    scope_step(&status, &cmd); // CPU1 still reports idle for the old seq
+    step(); // CPU1 still reports idle for the old seq
     EXPECT_EQ(SCOPE_STATE_ARMED, read(SCOPE_OBJ_TRIGGER_STATE));
     EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, scope_write(SCOPE_OBJ_DATA_INDEX, 0U, 0U));
 
@@ -96,11 +101,19 @@ TEST_F(ScopeServerTest, DisarmReportsIdleOnlyAfterCpu1HasStopped) {
 TEST_F(ScopeServerTest, FirstCommandIsNewAfterARestartOfCpu2) {
     scope_init();
     status.ackSeq = 1U;
-    scope_step(&status, &cmd);
+    step();
     enable(1U);
     scope_write(SCOPE_OBJ_TRIGGER, 0U, SCOPE_CMD_FORCE);
-    scope_step(&status, &cmd);
+    step();
     EXPECT_EQ(2U, cmd.seq);
+}
+
+TEST_F(ScopeServerTest, DamagedStatusIsIgnored) {
+    status.check = scope_status_check(&status);
+    status.state = SCOPE_STATE_TRIGGERED;
+    scope_step(&status, &cmd);
+    EXPECT_EQ(SCOPE_STATE_IDLE, read(SCOPE_OBJ_TRIGGER_STATE));
+    EXPECT_EQ(scope_cmd_check(&cmd), cmd.check);
 }
 
 TEST_F(ScopeServerTest, RejectsArmAndForceWithoutChannels) {

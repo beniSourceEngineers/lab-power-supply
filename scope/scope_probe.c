@@ -22,6 +22,7 @@ typedef union
 static volatile uint16_t state = SCOPE_STATE_IDLE;
 static ScopeCmd settings;                        /* valid while not idle */
 static uint16_t lastSeq;
+static uint16_t synchronised;                    /* 1 = lastSeq is valid */
 static uint16_t lastSide;
 static uint16_t skip[SCOPE_NUM_CHANNELS];        /* samples until the next record */
 static volatile uint16_t seen[SCOPE_NUM_CHANNELS]; /* 1 = probe is running */
@@ -206,6 +207,7 @@ void probe_manager_init(void)
 
     state = SCOPE_STATE_IDLE;
     lastSeq = 0U;
+    synchronised = 0U;
     for (i = 0U; i < SCOPE_NUM_CHANNELS; i++)
     {
         seen[i] = 0U;
@@ -215,12 +217,22 @@ void probe_manager_init(void)
 
 void probe_manager_step(const ScopeCmd *cmd, ScopeStatus *status)
 {
-    if (cmd->seq != lastSeq)
+    if (cmd->check == scope_cmd_check(cmd))
     {
-        lastSeq = cmd->seq;
-        execute(cmd);
+        if (synchronised == 0U)
+        {
+            /* Only CPU1 was restarted: do not repeat the last command. */
+            synchronised = 1U;
+            lastSeq = cmd->seq;
+        }
+        else if (cmd->seq != lastSeq)
+        {
+            lastSeq = cmd->seq;
+            execute(cmd);
+        }
     }
     status->channelMask = channel_mask();
     status->ackSeq = lastSeq;
     status->state = state;
+    status->check = scope_status_check(status);
 }

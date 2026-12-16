@@ -293,12 +293,16 @@ void scope_init(void)
 
 void scope_step(const ScopeStatus *status, ScopeCmd *cmd)
 {
-    probes = *status;
+    if (status->check == scope_status_check(status))
+    {
+        probes = *status;
+    }
     if (command.command == 0U)
     {
         /* No command since start-up: continue the numbering of CPU1, so that
          * the first one counts as new also if only CPU2 was restarted. */
         command.seq = probes.ackSeq;
     }
+    command.check = scope_cmd_check(&command);
     *cmd = command;
 }
