@@ -49,7 +49,7 @@ typedef struct
     uint16_t trigChannel;
     uint16_t edge;
     uint16_t downsample[SCOPE_NUM_CHANNELS];
-    uint16_t check;                  /* scope_cmd_check() */
+    uint16_t check;                  /* SCOPE_cmdCheck() */
 } ScopeCmd;
 
 /* CPU1 to CPU2 */
@@ -58,7 +58,7 @@ typedef struct
     uint32_t channelMask;            /* channels that have a running probe */
     uint16_t ackSeq;                 /* seq of the last command handled */
     uint16_t state;
-    uint16_t check;                  /* scope_status_check() */
+    uint16_t check;                  /* SCOPE_statusCheck() */
 } ScopeStatus;
 
 /* Checksum over the other members. The IPC Read block can return undefined
@@ -67,8 +67,8 @@ typedef struct
 #ifdef __cplusplus
 extern "C" {
 #endif
-uint16_t scope_cmd_check(const ScopeCmd *cmd);
-uint16_t scope_status_check(const ScopeStatus *status);
+uint16_t SCOPE_cmdCheck(const ScopeCmd *cmd);
+uint16_t SCOPE_statusCheck(const ScopeStatus *status);
 #ifdef __cplusplus
 }
 #endif

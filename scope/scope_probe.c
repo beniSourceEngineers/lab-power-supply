@@ -3,8 +3,8 @@
 #include "scope_port.h"
 
 #ifdef __TMS320C28XX__
-#pragma CODE_SECTION(probe_sample_f32, ".TI.ramfunc")
-#pragma CODE_SECTION(probe_sample_u32, ".TI.ramfunc")
+#pragma CODE_SECTION(SCOPE_probeSampleF32, ".TI.ramfunc")
+#pragma CODE_SECTION(SCOPE_probeSampleU32, ".TI.ramfunc")
 #pragma CODE_SECTION(record_sample, ".TI.ramfunc")
 #pragma CODE_SECTION(watch_trigger, ".TI.ramfunc")
 #endif
@@ -41,7 +41,7 @@ static void record_sample(uint16_t id, uint32_t raw)
         return;
     }
     skip[i] = settings.downsample[i] - 1U;
-    if (scope_buffer_put(id, raw) != 0U)
+    if (SCOPE_bufferPut(id, raw) != 0U)
     {
         state = SCOPE_STATE_IDLE;
     }
@@ -74,7 +74,7 @@ static void watch_trigger(uint16_t id, uint32_t raw, uint16_t side)
     SCOPE_EXIT_CRITICAL(saved);
 }
 
-void probe_sample_f32(uint16_t id, float value)
+void SCOPE_probeSampleF32(uint16_t id, float value)
 {
     Raw32 raw;
     Raw32 level;
@@ -101,7 +101,7 @@ void probe_sample_f32(uint16_t id, float value)
     }
 }
 
-void probe_sample_u32(uint16_t id, uint32_t value)
+void SCOPE_probeSampleU32(uint16_t id, uint32_t value)
 {
     if ((id == 0U) || (id > SCOPE_NUM_CHANNELS))
     {
@@ -155,7 +155,7 @@ static void prepare(const ScopeCmd *cmd)
         }
     }
     lastSide = SIDE_UNKNOWN;
-    scope_buffer_start(settings.enableMask);
+    SCOPE_bufferStart(settings.enableMask);
 }
 
 static void execute(const ScopeCmd *cmd)
@@ -201,7 +201,7 @@ static void execute(const ScopeCmd *cmd)
     }
 }
 
-void probe_manager_init(void)
+void SCOPE_probeManagerInit(void)
 {
     uint16_t i;
 
@@ -212,12 +212,12 @@ void probe_manager_init(void)
     {
         seen[i] = 0U;
     }
-    scope_buffer_start(0U);          /* GS RAM is not initialised at boot */
+    SCOPE_bufferStart(0U);          /* GS RAM is not initialised at boot */
 }
 
-void probe_manager_step(const ScopeCmd *cmd, ScopeStatus *status)
+void SCOPE_probeManagerStep(const ScopeCmd *cmd, ScopeStatus *status)
 {
-    if (cmd->check == scope_cmd_check(cmd))
+    if (cmd->check == SCOPE_cmdCheck(cmd))
     {
         if (synchronised == 0U)
         {
@@ -234,5 +234,5 @@ void probe_manager_step(const ScopeCmd *cmd, ScopeStatus *status)
     status->channelMask = channel_mask();
     status->ackSeq = lastSeq;
     status->state = state;
-    status->check = scope_status_check(status);
+    status->check = SCOPE_statusCheck(status);
 }

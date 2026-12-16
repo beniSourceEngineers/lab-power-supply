@@ -1,7 +1,7 @@
 /* Transient recorder: communication side of the scope (CPU2).
  *
  * Addressed like the ScopeServer object. SCI and later CANopen only call
- * these two functions. Call them from the same task as scope_step(). */
+ * these two functions. Call them from the same task as SCOPE_step(). */
 #ifndef SCOPE_SERVER_H
 #define SCOPE_SERVER_H
 
@@ -26,8 +26,8 @@ extern "C" {
 #define SCOPE_ERR_RANGE       4U
 #define SCOPE_ERR_NOT_ALLOWED 5U         /* not in the current state */
 
-uint16_t scope_write(uint16_t idxOffset, uint16_t sub, uint32_t value);
-uint16_t scope_read(uint16_t idxOffset, uint16_t sub, uint32_t *value);
+uint16_t SCOPE_write(uint16_t idxOffset, uint16_t sub, uint32_t value);
+uint16_t SCOPE_read(uint16_t idxOffset, uint16_t sub, uint32_t *value);
 
 #ifdef __cplusplus
 }

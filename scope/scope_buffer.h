@@ -15,11 +15,11 @@ extern volatile ScopeRecord scopeRam[SCOPE_NUM_RECORDS];
 
 /* Clears the buffer and divides it among the enabled channels. No probe may
  * write during the call. */
-void scope_buffer_start(uint32_t enableMask);
+void SCOPE_bufferStart(uint32_t enableMask);
 
 /* Stores one record, or nothing if the share of this channel is used up.
  * Returns 1 when all shares are used up. id must be 1..SCOPE_NUM_CHANNELS. */
-uint16_t scope_buffer_put(uint16_t id, uint32_t data);
+uint16_t SCOPE_bufferPut(uint16_t id, uint32_t data);
 
 #ifdef __cplusplus
 }

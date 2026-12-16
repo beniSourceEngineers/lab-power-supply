@@ -244,6 +244,8 @@ tested on the host in `test/unit/`.
 
 - Probes store ID + data in one fixed section of GS RAM (`scope_ram.cmd`, GS7
   and GS8). Only CPU1 owns and writes it; CPU2 reads it directly when idle.
+- Global functions are named `SCOPE_functionName`, e.g. `SCOPE_bufferStart`.
+  File-local (`static`) functions have no prefix.
 - Probe blocks belong in the top models, not in `control/models/`.
 
 ---

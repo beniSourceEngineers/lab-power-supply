@@ -102,7 +102,7 @@ class ScopeMonitor:
 
     def set_channel(self, channel: int, enable: bool = True, downsample: int = 1,
                     vtype: ValueType = ValueType.FLOAT32) -> None:
-        """`vtype` is the type of the probe: probe_sample_f32 or probe_sample_u32."""
+        """`vtype` is the type of the probe: SCOPE_probeSampleF32 or SCOPE_probeSampleU32."""
         self._write(KEY_CHANNEL, channel)
         self._write(KEY_CHANNEL_ENABLE, int(enable))
         self._write(KEY_CHANNEL_DOWNSAMPLE, downsample)

@@ -10,15 +10,15 @@ extern "C" {
 
 /* Called from the context to be recorded, e.g. a control ISR. id is the
  * channel number 1..SCOPE_NUM_CHANNELS and must be used by one probe only. */
-void probe_sample_f32(uint16_t id, float value);
-void probe_sample_u32(uint16_t id, uint32_t value);
+void SCOPE_probeSampleF32(uint16_t id, float value);
+void SCOPE_probeSampleU32(uint16_t id, uint32_t value);
 
 /* Once at start-up, before the first probe runs. */
-void probe_manager_init(void);
+void SCOPE_probeManagerInit(void);
 
 /* Every 1 ms, from a task the probe ISRs can interrupt, never the other way
  * round: takes commands from the scope and reports the state. */
-void probe_manager_step(const ScopeCmd *cmd, ScopeStatus *status);
+void SCOPE_probeManagerStep(const ScopeCmd *cmd, ScopeStatus *status);
 
 #ifdef __cplusplus
 }

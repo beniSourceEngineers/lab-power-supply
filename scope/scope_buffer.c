@@ -3,7 +3,7 @@
 
 #ifdef __TMS320C28XX__
 #pragma DATA_SECTION(scopeRam, "scope_ram")
-#pragma CODE_SECTION(scope_buffer_put, ".TI.ramfunc")
+#pragma CODE_SECTION(SCOPE_bufferPut, ".TI.ramfunc")
 #endif
 
 volatile ScopeRecord scopeRam[SCOPE_NUM_RECORDS];
@@ -12,7 +12,7 @@ static uint16_t nextRecord;
 static uint16_t channelsLeft;                    /* channels still recording */
 static uint16_t freeRecords[SCOPE_NUM_CHANNELS]; /* rest of each share */
 
-void scope_buffer_start(uint32_t enableMask)
+void SCOPE_bufferStart(uint32_t enableMask)
 {
     uint16_t i;
     uint16_t channels = 0U;
@@ -44,7 +44,7 @@ void scope_buffer_start(uint32_t enableMask)
     channelsLeft = channels;
 }
 
-uint16_t scope_buffer_put(uint16_t id, uint32_t data)
+uint16_t SCOPE_bufferPut(uint16_t id, uint32_t data)
 {
     uint16_t done;
     /* ID + data is not atomic: no other probe may run in between. */

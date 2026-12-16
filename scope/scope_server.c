@@ -177,7 +177,7 @@ static uint16_t write_data_index(uint32_t value)
     return SCOPE_OK;
 }
 
-uint16_t scope_write(uint16_t idxOffset, uint16_t sub, uint32_t value)
+uint16_t SCOPE_write(uint16_t idxOffset, uint16_t sub, uint32_t value)
 {
     switch (idxOffset)
     {
@@ -227,7 +227,7 @@ static uint16_t read_channel_settings(uint16_t sub, uint32_t *value)
     }
 }
 
-uint16_t scope_read(uint16_t idxOffset, uint16_t sub, uint32_t *value)
+uint16_t SCOPE_read(uint16_t idxOffset, uint16_t sub, uint32_t *value)
 {
     if (idxOffset == SCOPE_OBJ_TRIGGER_SETTINGS)
     {
@@ -260,7 +260,7 @@ uint16_t scope_read(uint16_t idxOffset, uint16_t sub, uint32_t *value)
     }
 }
 
-void scope_init(void)
+void SCOPE_init(void)
 {
     uint16_t i;
 
@@ -291,9 +291,9 @@ void scope_init(void)
     stateUntilAck = SCOPE_STATE_IDLE;
 }
 
-void scope_step(const ScopeStatus *status, ScopeCmd *cmd)
+void SCOPE_step(const ScopeStatus *status, ScopeCmd *cmd)
 {
-    if (status->check == scope_status_check(status))
+    if (status->check == SCOPE_statusCheck(status))
     {
         probes = *status;
     }
@@ -303,6 +303,6 @@ void scope_step(const ScopeStatus *status, ScopeCmd *cmd)
          * the first one counts as new also if only CPU2 was restarted. */
         command.seq = probes.ackSeq;
     }
-    command.check = scope_cmd_check(&command);
+    command.check = SCOPE_cmdCheck(&command);
     *cmd = command;
 }

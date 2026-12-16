@@ -9,10 +9,10 @@ extern "C" {
 #endif
 
 /* Once at start-up */
-void scope_init(void);
+void SCOPE_init(void);
 
 /* Every 1 ms: status comes from CPU1, cmd goes to CPU1. */
-void scope_step(const ScopeStatus *status, ScopeCmd *cmd);
+void SCOPE_step(const ScopeStatus *status, ScopeCmd *cmd);
 
 #ifdef __cplusplus
 }

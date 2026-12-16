@@ -24,9 +24,9 @@ uint16_t idOf(unsigned i) { return static_cast<uint16_t>(scopeRam[i].head >> 24)
 class ScopeProbeTest : public ::testing::Test {
 protected:
     ScopeProbeTest() : cmd(), status() {
-        probe_manager_init();
-        probe_sample_f32(1U, 0.0F); // the manager only knows running probes
-        probe_sample_f32(2U, 0.0F);
+        SCOPE_probeManagerInit();
+        SCOPE_probeSampleF32(1U, 0.0F); // the manager only knows running probes
+        SCOPE_probeSampleF32(2U, 0.0F);
         cmd.enableMask = 0x1U;
         cmd.trigChannel = 1U;
         cmd.level = bits(1.0F);
@@ -43,8 +43,8 @@ protected:
     }
 
     uint16_t step() {
-        cmd.check = scope_cmd_check(&cmd);
-        probe_manager_step(&cmd, &status);
+        cmd.check = SCOPE_cmdCheck(&cmd);
+        SCOPE_probeManagerStep(&cmd, &status);
         return status.state;
     }
 
@@ -54,20 +54,20 @@ protected:
 
 TEST_F(ScopeProbeTest, ReportsRunningProbes) {
     EXPECT_EQ(0x3U, status.channelMask);
-    probe_sample_u32(16U, 0U);
+    SCOPE_probeSampleU32(16U, 0U);
     step();
     EXPECT_EQ(0x8003U, status.channelMask);
 }
 
 TEST_F(ScopeProbeTest, InvalidIdsAreIgnored) {
-    probe_sample_f32(0U, 0.0F);
-    probe_sample_u32(17U, 0U);
+    SCOPE_probeSampleF32(0U, 0.0F);
+    SCOPE_probeSampleU32(17U, 0U);
     step();
     EXPECT_EQ(0x3U, status.channelMask);
 }
 
 TEST_F(ScopeProbeTest, IdleRecordsNothing) {
-    probe_sample_f32(1U, 5.0F);
+    SCOPE_probeSampleF32(1U, 5.0F);
     EXPECT_EQ(SCOPE_STATE_IDLE, step());
     EXPECT_EQ(0U, scopeRam[0].head);
 }
@@ -82,17 +82,17 @@ TEST_F(ScopeProbeTest, CommandRunsOncePerSeq) {
 TEST_F(ScopeProbeTest, DamagedCommandIsIgnored) {
     cmd.command = SCOPE_CMD_FORCE;
     cmd.seq++;
-    cmd.check = scope_cmd_check(&cmd);
+    cmd.check = SCOPE_cmdCheck(&cmd);
     cmd.downsample[3]++; // torn read: not everything is from the same write
-    probe_manager_step(&cmd, &status);
+    SCOPE_probeManagerStep(&cmd, &status);
     EXPECT_EQ(SCOPE_STATE_IDLE, status.state);
     EXPECT_NE(cmd.seq, status.ackSeq);
 }
 
 TEST_F(ScopeProbeTest, RestartOfCpu1DoesNotRepeatTheLastCommand) {
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
-    probe_manager_init();
-    probe_sample_u32(1U, 0U);
+    SCOPE_probeManagerInit();
+    SCOPE_probeSampleU32(1U, 0U);
     EXPECT_EQ(SCOPE_STATE_IDLE, step());
     EXPECT_EQ(cmd.seq, status.ackSeq);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
@@ -100,12 +100,12 @@ TEST_F(ScopeProbeTest, RestartOfCpu1DoesNotRepeatTheLastCommand) {
 
 TEST_F(ScopeProbeTest, RisingEdgeStoresTheTriggerSampleFirst) {
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 0.5F);
-    probe_sample_f32(2U, 9.0F);
+    SCOPE_probeSampleF32(1U, 0.5F);
+    SCOPE_probeSampleF32(2U, 9.0F);
     EXPECT_EQ(SCOPE_STATE_ARMED, step());
     EXPECT_EQ(0U, scopeRam[0].head);
 
-    probe_sample_f32(1U, 1.5F);
+    SCOPE_probeSampleF32(1U, 1.5F);
 
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
     EXPECT_EQ(1U, idOf(0));
@@ -114,25 +114,25 @@ TEST_F(ScopeProbeTest, RisingEdgeStoresTheTriggerSampleFirst) {
 
 TEST_F(ScopeProbeTest, FirstSampleAboveTheLevelIsNoEdge) {
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 2.0F);
-    probe_sample_f32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
     EXPECT_EQ(SCOPE_STATE_ARMED, step());
 }
 
 TEST_F(ScopeProbeTest, RisingIgnoresAFallingEdge) {
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 2.0F);
-    probe_sample_f32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
     EXPECT_EQ(SCOPE_STATE_ARMED, step());
 }
 
 TEST_F(ScopeProbeTest, FallingIgnoresARisingEdge) {
     cmd.edge = SCOPE_EDGE_FALLING;
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 0.0F);
-    probe_sample_f32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
     EXPECT_EQ(SCOPE_STATE_ARMED, step());
-    probe_sample_f32(1U, 0.5F);
+    SCOPE_probeSampleF32(1U, 0.5F);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
     EXPECT_EQ(0.5F, number(scopeRam[0].data));
 }
@@ -140,29 +140,29 @@ TEST_F(ScopeProbeTest, FallingIgnoresARisingEdge) {
 TEST_F(ScopeProbeTest, BothEdgesTrigger) {
     cmd.edge = SCOPE_EDGE_BOTH;
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 0.0F);
-    probe_sample_f32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
 
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 2.0F);
-    probe_sample_f32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 2.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
 }
 
 TEST_F(ScopeProbeTest, NegativeLevelComparesAsFloat) {
     cmd.level = bits(-2.0F);
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, -3.0F);
-    probe_sample_f32(1U, -1.0F);
+    SCOPE_probeSampleF32(1U, -3.0F);
+    SCOPE_probeSampleF32(1U, -1.0F);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
 }
 
 TEST_F(ScopeProbeTest, IntegerChannelComparesAsInteger) {
     cmd.level = 100U;
     send(SCOPE_CMD_ARM);
-    probe_sample_u32(1U, 99U);
-    probe_sample_u32(1U, 100U);
+    SCOPE_probeSampleU32(1U, 99U);
+    SCOPE_probeSampleU32(1U, 100U);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
     EXPECT_EQ(100U, scopeRam[0].data);
 }
@@ -170,10 +170,10 @@ TEST_F(ScopeProbeTest, IntegerChannelComparesAsInteger) {
 TEST_F(ScopeProbeTest, TriggerSeesSamplesThatDownsamplingWouldSkip) {
     cmd.downsample[0] = 10U;
     send(SCOPE_CMD_ARM);
-    probe_sample_f32(1U, 0.0F);
-    probe_sample_f32(1U, 0.0F);
-    probe_sample_f32(1U, 5.0F); // one sample long
-    probe_sample_f32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 5.0F); // one sample long
+    SCOPE_probeSampleF32(1U, 0.0F);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
     EXPECT_EQ(5.0F, number(scopeRam[0].data));
 }
@@ -188,8 +188,8 @@ TEST_F(ScopeProbeTest, DownsampledProbeRecordsLongerAndTheOtherStopsEarlier) {
     unsigned lastB = 0;
     unsigned used = 0;
     while (step() == SCOPE_STATE_TRIGGERED) {
-        probe_sample_u32(1U, cycles);
-        probe_sample_u32(2U, cycles);
+        SCOPE_probeSampleU32(1U, cycles);
+        SCOPE_probeSampleU32(2U, cycles);
         for (; used < SCOPE_NUM_RECORDS && idOf(used) != 0U; ++used) {
             (idOf(used) == 1U ? lastA : lastB) = scopeRam[used].data;
         }
@@ -204,8 +204,8 @@ TEST_F(ScopeProbeTest, DownsampledProbeRecordsLongerAndTheOtherStopsEarlier) {
 TEST_F(ScopeProbeTest, DownsampleZeroMeansOne) {
     cmd.downsample[0] = 0U;
     send(SCOPE_CMD_FORCE);
-    probe_sample_u32(1U, 10U);
-    probe_sample_u32(1U, 11U);
+    SCOPE_probeSampleU32(1U, 10U);
+    SCOPE_probeSampleU32(1U, 11U);
     EXPECT_EQ(10U, scopeRam[0].data);
     EXPECT_EQ(11U, scopeRam[1].data);
 }
@@ -213,29 +213,29 @@ TEST_F(ScopeProbeTest, DownsampleZeroMeansOne) {
 TEST_F(ScopeProbeTest, ForceWhileArmedTriggers) {
     send(SCOPE_CMD_ARM);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
-    probe_sample_f32(1U, 0.0F);
+    SCOPE_probeSampleF32(1U, 0.0F);
     EXPECT_EQ(1U, idOf(0));
 }
 
 TEST_F(ScopeProbeTest, ForceWhileTriggeredKeepsTheRecording) {
     send(SCOPE_CMD_FORCE);
-    probe_sample_u32(1U, 42U);
+    SCOPE_probeSampleU32(1U, 42U);
     EXPECT_EQ(SCOPE_STATE_TRIGGERED, send(SCOPE_CMD_FORCE));
     EXPECT_EQ(42U, scopeRam[0].data);
 }
 
 TEST_F(ScopeProbeTest, DisarmKeepsWhatIsStored) {
     send(SCOPE_CMD_FORCE);
-    probe_sample_u32(1U, 42U);
+    SCOPE_probeSampleU32(1U, 42U);
     EXPECT_EQ(SCOPE_STATE_IDLE, send(SCOPE_CMD_DISARM));
-    probe_sample_u32(1U, 43U);
+    SCOPE_probeSampleU32(1U, 43U);
     EXPECT_EQ(42U, scopeRam[0].data);
     EXPECT_EQ(0U, scopeRam[1].head);
 }
 
 TEST_F(ScopeProbeTest, ArmClearsTheLastRecording) {
     send(SCOPE_CMD_FORCE);
-    probe_sample_u32(1U, 42U);
+    SCOPE_probeSampleU32(1U, 42U);
     send(SCOPE_CMD_ARM);
     EXPECT_EQ(0U, scopeRam[0].head);
 }
@@ -244,7 +244,7 @@ TEST_F(ScopeProbeTest, ChannelWithoutProbeCannotBlockTheRecording) {
     cmd.enableMask = 0x1U | SCOPE_CHANNEL_BIT(9U);
     send(SCOPE_CMD_FORCE);
     for (unsigned i = 0; i < SCOPE_NUM_RECORDS; ++i) {
-        probe_sample_u32(1U, i);
+        SCOPE_probeSampleU32(1U, i);
     }
     EXPECT_EQ(SCOPE_STATE_IDLE, step());
 }

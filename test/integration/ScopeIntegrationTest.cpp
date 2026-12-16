@@ -16,8 +16,8 @@ class ScopeIntegrationTest : public ::testing::Test {
 protected:
     ScopeIntegrationTest() : cmd(), status(), cycle(0U) {
         scopeHostTick = 0U;
-        scope_init();
-        probe_manager_init();
+        SCOPE_init();
+        SCOPE_probeManagerInit();
         runMs(3U);
     }
 
@@ -25,24 +25,24 @@ protected:
         for (unsigned i = 0; i < ms; ++i) {
             for (unsigned k = 0; k < 10U; ++k) {
                 scopeHostTick += 78U; // 100 us
-                probe_sample_f32(1U, cycle < stepAt ? 0.0F : 5.0F);
-                probe_sample_u32(2U, cycle);
+                SCOPE_probeSampleF32(1U, cycle < stepAt ? 0.0F : 5.0F);
+                SCOPE_probeSampleU32(2U, cycle);
                 ++cycle;
             }
             const ScopeCmd received = cmd; // one step old, as over IPC
             const ScopeStatus sent = status;
-            probe_manager_step(&received, &status);
-            scope_step(&sent, &cmd);
+            SCOPE_probeManagerStep(&received, &status);
+            SCOPE_step(&sent, &cmd);
         }
     }
 
     static void write(uint16_t obj, uint16_t sub, uint32_t value) {
-        ASSERT_EQ(SCOPE_OK, scope_write(obj, sub, value));
+        ASSERT_EQ(SCOPE_OK, SCOPE_write(obj, sub, value));
     }
 
     static uint32_t read(uint16_t obj, uint16_t sub = 0U) {
         uint32_t v = 0U;
-        EXPECT_EQ(SCOPE_OK, scope_read(obj, sub, &v));
+        EXPECT_EQ(SCOPE_OK, SCOPE_read(obj, sub, &v));
         return v;
     }
 
