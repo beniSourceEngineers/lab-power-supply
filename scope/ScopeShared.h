@@ -50,7 +50,7 @@ typedef struct
     uint16_t edge;
     uint16_t downsample[SCOPE_NUM_CHANNELS];
     uint16_t check;                  /* SCOPE_cmdCheck() */
-} ScopeCmd;
+} Scope_command;
 
 /* CPU1 to CPU2 */
 typedef struct
@@ -59,7 +59,7 @@ typedef struct
     uint16_t ackSeq;                 /* seq of the last command handled */
     uint16_t state;
     uint16_t check;                  /* SCOPE_statusCheck() */
-} ScopeStatus;
+} Scope_status;
 
 /* Checksum over the other members. The IPC Read block can return undefined
  * data before the other core has written for the first time, and its lock does
@@ -67,8 +67,8 @@ typedef struct
 #ifdef __cplusplus
 extern "C" {
 #endif
-uint16_t SCOPE_cmdCheck(const ScopeCmd *cmd);
-uint16_t SCOPE_statusCheck(const ScopeStatus *status);
+uint16_t SCOPE_cmdCheck(const Scope_command *cmd);
+uint16_t SCOPE_statusCheck(const Scope_status *status);
 #ifdef __cplusplus
 }
 #endif

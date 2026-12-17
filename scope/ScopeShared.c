@@ -12,7 +12,7 @@ static uint16_t add(uint16_t sum, uint32_t value)
     return (uint16_t)(next & 0xFFFFUL);
 }
 
-uint16_t SCOPE_cmdCheck(const ScopeCmd *cmd)
+uint16_t SCOPE_cmdCheck(const Scope_command *cmd)
 {
     uint16_t i;
     uint16_t sum = CHECK_START;
@@ -30,7 +30,7 @@ uint16_t SCOPE_cmdCheck(const ScopeCmd *cmd)
     return sum;
 }
 
-uint16_t SCOPE_statusCheck(const ScopeStatus *status)
+uint16_t SCOPE_statusCheck(const Scope_status *status)
 {
     uint16_t sum = CHECK_START;
 

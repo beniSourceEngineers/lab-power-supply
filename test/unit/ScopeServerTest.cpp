@@ -38,8 +38,8 @@ protected:
         step();
     }
 
-    ScopeStatus status;
-    ScopeCmd cmd;
+    Scope_status status;
+    Scope_command cmd;
 };
 
 TEST_F(ScopeServerTest, ReportsIdleBeforeTheFirstStatus) {

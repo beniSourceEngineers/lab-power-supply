@@ -84,7 +84,7 @@ host simple (send, wait for response with timeout, retry).
 | `0x0101` | VOLTAGE_MEASURED | R | float32 | V | `ctrl2com.voltageMeasured` |
 | `0x0102` | CURRENT_MEASURED | R | float32 | A | `ctrl2com.currentMeasured` |
 | `0x0103` | STATUS | R | uint32 | bit field **[OPEN]** | `ctrl2com.status` (added, exists on the bus) |
-| `0x0200`–`0x025F` | ScopeServer object | §5.1 | uint32 | | `ScopeCmd` / `ScopeStatus`, C code in `scope/` |
+| `0x0200`–`0x025F` | ScopeServer object | §5.1 | uint32 | | `Scope_command` / `Scope_status`, C code in `scope/` |
 
 - Range `0x0001–0x00FF`: writable parameters. Range `0x0100–0x01FF`: read-only
   measurements/status. Further ranges free for extensions (limits, calibration,

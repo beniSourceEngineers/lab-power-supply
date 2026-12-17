@@ -18,7 +18,7 @@ void SCOPE_probeManagerInit(void);
 
 /* Every 1 ms, from a task the probe ISRs can interrupt, never the other way
  * round: takes commands from the scope and reports the state. */
-void SCOPE_probeManagerStep(const ScopeCmd *cmd, ScopeStatus *status);
+void SCOPE_probeManagerStep(const Scope_command *cmd, Scope_status *status);
 
 #ifdef __cplusplus
 }
