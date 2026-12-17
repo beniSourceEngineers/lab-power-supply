@@ -9,13 +9,13 @@
 #define SCOPE_RECORDS scopeRam
 #endif
 
-/* Settings from outside. They reach CPU1 only with arm or force. */
+/* Settings from outside. They reach CPU1 only with SCOPE_writeTrigger(). */
 static uint32_t trigLevel;
 static uint16_t trigChannel;
 static uint16_t trigEdge;
 static uint32_t enableMask;
 static uint16_t downsample[SCOPE_NUM_CHANNELS];
-static uint16_t selectedChannel;
+static uint16_t selectedChannel;      /* last one written, for reading back */
 
 static Scope_command command;        /* sent to CPU1 every step */
 static Scope_status probes;          /* last status from CPU1 */
@@ -85,72 +85,59 @@ uint16_t SCOPE_writeTrigger(uint32_t value)
     return SCOPE_ERR_RANGE;
 }
 
-uint16_t SCOPE_writeTriggerSettings(uint16_t sub, uint32_t value)
+uint16_t SCOPE_writeTriggerSettings(uint32_t channel, uint32_t level, uint32_t edge)
 {
-    switch (sub)
+    if ((channel == 0U) || (channel > SCOPE_NUM_CHANNELS))
     {
-        case 1U:
-            if ((value == 0U) || (value > SCOPE_NUM_CHANNELS))
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            trigChannel = (uint16_t)value;
-            return SCOPE_OK;
-        case 2U:
-            trigLevel = value;
-            return SCOPE_OK;
-        case 3U:
-            if (value > SCOPE_EDGE_BOTH)
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            trigEdge = (uint16_t)value;
-            return SCOPE_OK;
-        default:
-            return SCOPE_ERR_UNKNOWN;
+        return SCOPE_ERR_RANGE;
     }
+    if (level > 0xFFFFFFFFUL)
+    {
+        return SCOPE_ERR_RANGE;
+    }
+    if (edge > SCOPE_EDGE_BOTH)
+    {
+        return SCOPE_ERR_RANGE;
+    }
+    trigChannel = (uint16_t)channel;
+    trigLevel = level;
+    trigEdge = (uint16_t)edge;
+    return SCOPE_OK;
 }
 
-uint16_t SCOPE_writeChannelSettings(uint16_t sub, uint32_t value)
+uint16_t SCOPE_writeChannelSettings(uint32_t channel, uint32_t enable, uint32_t downsampleValue)
 {
-    const uint32_t bit = SCOPE_CHANNEL_BIT(selectedChannel);
+    uint32_t bit;
 
-    switch (sub)
+    if ((channel == 0U) || (channel > SCOPE_NUM_CHANNELS))
     {
-        case 1U:
-            if ((value == 0U) || (value > SCOPE_NUM_CHANNELS))
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            selectedChannel = (uint16_t)value;
-            return SCOPE_OK;
-        case 2U:
-            if (value > 1U)
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            if (value == 0U)
-            {
-                enableMask &= ~bit;
-                return SCOPE_OK;
-            }
-            /* Without a probe nothing would be recorded for this channel. */
-            if ((probes.channelMask & bit) == 0U)
-            {
-                return SCOPE_ERR_NOT_ALLOWED;
-            }
-            enableMask |= bit;
-            return SCOPE_OK;
-        case 3U:
-            if (value > 0xFFFFUL)
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            downsample[selectedChannel - 1U] = (uint16_t)value;
-            return SCOPE_OK;
-        default:
-            return SCOPE_ERR_UNKNOWN;
+        return SCOPE_ERR_RANGE;
     }
+    if (enable > 1U)
+    {
+        return SCOPE_ERR_RANGE;
+    }
+    if (downsampleValue > 0xFFFFUL)
+    {
+        return SCOPE_ERR_RANGE;
+    }
+    bit = SCOPE_CHANNEL_BIT(channel);
+    /* Without a probe nothing would be recorded for this channel. */
+    if ((enable == 1U) && ((probes.channelMask & bit) == 0U))
+    {
+        return SCOPE_ERR_NOT_ALLOWED;
+    }
+    if (enable == 1U)
+    {
+        enableMask |= bit;
+    }
+    else
+    {
+        enableMask &= ~bit;
+    }
+    downsample[channel - 1U] = (uint16_t)downsampleValue;
+    selectedChannel = (uint16_t)channel;
+    return SCOPE_OK;
 }
 
 uint16_t SCOPE_writeDataIndex(uint32_t value)
@@ -177,33 +164,20 @@ uint16_t SCOPE_writeDataIndex(uint32_t value)
     return SCOPE_OK;
 }
 
-uint16_t SCOPE_readTriggerSettings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readTriggerSettings(uint32_t *channel, uint32_t *level, uint32_t *edge)
 {
-    switch (sub)
-    {
-        case 1U: *value = trigChannel; return SCOPE_OK;
-        case 2U: *value = trigLevel;   return SCOPE_OK;
-        case 3U: *value = trigEdge;    return SCOPE_OK;
-        default: return SCOPE_ERR_UNKNOWN;
-    }
+    *channel = trigChannel;
+    *level = trigLevel;
+    *edge = trigEdge;
+    return SCOPE_OK;
 }
 
-uint16_t SCOPE_readChannelSettings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readChannelSettings(uint32_t *channel, uint32_t *enable, uint32_t *downsampleValue)
 {
-    switch (sub)
-    {
-        case 1U:
-            *value = selectedChannel;
-            return SCOPE_OK;
-        case 2U:
-            *value = ((enableMask & SCOPE_CHANNEL_BIT(selectedChannel)) != 0U) ? 1U : 0U;
-            return SCOPE_OK;
-        case 3U:
-            *value = downsample[selectedChannel - 1U];
-            return SCOPE_OK;
-        default:
-            return SCOPE_ERR_UNKNOWN;
-    }
+    *channel = selectedChannel;
+    *enable = ((enableMask & SCOPE_CHANNEL_BIT(selectedChannel)) != 0U) ? 1U : 0U;
+    *downsampleValue = downsample[selectedChannel - 1U];
+    return SCOPE_OK;
 }
 
 uint16_t SCOPE_readTrigger(uint32_t *value)
