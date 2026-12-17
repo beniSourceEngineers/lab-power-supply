@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "ScopeBuffer.h"
 #include "ScopeIpc.h"
 #include "ScopeServer.h"
@@ -30,6 +32,14 @@ protected:
         uint32_t v = 0xFFFFFFFFU;
         EXPECT_EQ(SCOPE_OK, function(sub, &v));
         return v;
+    }
+
+    typedef std::vector<uint32_t> Settings;
+
+    static Settings read(uint16_t (*function)(uint32_t*, uint32_t*, uint32_t*)) {
+        Settings s(3U, 0xFFFFFFFFU);
+        EXPECT_EQ(SCOPE_OK, function(&s[0], &s[1], &s[2]));
+        return s;
     }
 
     static void enable(uint32_t channel, uint32_t downsample = 1U) {
@@ -152,6 +162,11 @@ TEST_F(ScopeServerTest, TriggerSettingsWrittenWhileArmedWaitForTheNextTrigger) {
     EXPECT_EQ(SCOPE_EDGE_BOTH, cmd.edge);
 }
 
+TEST_F(ScopeServerTest, ReadsTheDefaultSettings) {
+    EXPECT_EQ((Settings{0U, 0U, SCOPE_EDGE_RISING}), read(SCOPE_readTriggerSettings));
+    EXPECT_EQ((Settings{1U, 0U, 1U}), read(SCOPE_readChannelSettings));
+}
+
 TEST_F(ScopeServerTest, RejectedTriggerSettingsChangeNothing) {
     ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(16U, 5U, SCOPE_EDGE_FALLING));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(17U, 6U, SCOPE_EDGE_RISING));
@@ -159,9 +174,7 @@ TEST_F(ScopeServerTest, RejectedTriggerSettingsChangeNothing) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(0U, 6U, SCOPE_EDGE_RISING));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(0x10001U, 6U, SCOPE_EDGE_RISING)); // not cut to 16 bit
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(1U, 6U, 0x10000U));
-    EXPECT_EQ(16U, read(SCOPE_readTriggerSettings, 1U));
-    EXPECT_EQ(5U, read(SCOPE_readTriggerSettings, 2U));
-    EXPECT_EQ(SCOPE_EDGE_FALLING, read(SCOPE_readTriggerSettings, 3U));
+    EXPECT_EQ((Settings{16U, 5U, SCOPE_EDGE_FALLING}), read(SCOPE_readTriggerSettings));
 }
 
 TEST_F(ScopeServerTest, RejectsAChannelWithoutProbe) {
@@ -177,9 +190,7 @@ TEST_F(ScopeServerTest, RejectedChannelSettingsChangeNothing) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeChannelSettings(2U, 2U, 1U));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeChannelSettings(2U, 0U, 0x10000U));
     EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, SCOPE_writeChannelSettings(3U, 1U, 4U)); // no probe
-    EXPECT_EQ(2U, read(SCOPE_readChannelSettings, 1U));
-    EXPECT_EQ(1U, read(SCOPE_readChannelSettings, 2U));
-    EXPECT_EQ(7U, read(SCOPE_readChannelSettings, 3U));
+    EXPECT_EQ((Settings{2U, 1U, 7U}), read(SCOPE_readChannelSettings));
 }
 
 TEST_F(ScopeServerTest, ChannelSettingsWrittenWhileArmedWaitForTheNextTrigger) {
@@ -208,12 +219,9 @@ TEST_F(ScopeServerTest, ChannelSettingsWrittenWhileArmedWaitForTheNextTrigger) {
 TEST_F(ScopeServerTest, ChannelSettingsReadBackTheLastChannelWritten) {
     enable(2U, 7U);
     SCOPE_writeChannelSettings(1U, 0U, 1U);
-    EXPECT_EQ(1U, read(SCOPE_readChannelSettings, 1U));
-    EXPECT_EQ(0U, read(SCOPE_readChannelSettings, 2U));
-    EXPECT_EQ(1U, read(SCOPE_readChannelSettings, 3U));
+    EXPECT_EQ((Settings{1U, 0U, 1U}), read(SCOPE_readChannelSettings));
     enable(2U, 7U);
-    EXPECT_EQ(1U, read(SCOPE_readChannelSettings, 2U));
-    EXPECT_EQ(7U, read(SCOPE_readChannelSettings, 3U));
+    EXPECT_EQ((Settings{2U, 1U, 7U}), read(SCOPE_readChannelSettings));
 }
 
 TEST_F(ScopeServerTest, SliceIsACopyOfEightRecords) {
@@ -240,10 +248,8 @@ TEST_F(ScopeServerTest, RejectsValuesOutOfRange) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(0x10000U));
 }
 
-TEST_F(ScopeServerTest, RejectsAnUnknownSub) {
+TEST_F(ScopeServerTest, RejectsAnUnknownSliceElement) {
     uint32_t v;
-    EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readTriggerSettings(0U, &v));
-    EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readChannelSettings(4U, &v));
     EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readDataSlice(16U, &v));
 }
 

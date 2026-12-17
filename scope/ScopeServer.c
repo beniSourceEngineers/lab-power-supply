@@ -164,33 +164,20 @@ uint16_t SCOPE_writeDataIndex(uint32_t value)
     return SCOPE_OK;
 }
 
-uint16_t SCOPE_readTriggerSettings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readTriggerSettings(uint32_t *channel, uint32_t *level, uint32_t *edge)
 {
-    switch (sub)
-    {
-        case 1U: *value = trigChannel; return SCOPE_OK;
-        case 2U: *value = trigLevel;   return SCOPE_OK;
-        case 3U: *value = trigEdge;    return SCOPE_OK;
-        default: return SCOPE_ERR_UNKNOWN;
-    }
+    *channel = trigChannel;
+    *level = trigLevel;
+    *edge = trigEdge;
+    return SCOPE_OK;
 }
 
-uint16_t SCOPE_readChannelSettings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readChannelSettings(uint32_t *channel, uint32_t *enable, uint32_t *downsampleValue)
 {
-    switch (sub)
-    {
-        case 1U:
-            *value = selectedChannel;
-            return SCOPE_OK;
-        case 2U:
-            *value = ((enableMask & SCOPE_CHANNEL_BIT(selectedChannel)) != 0U) ? 1U : 0U;
-            return SCOPE_OK;
-        case 3U:
-            *value = downsample[selectedChannel - 1U];
-            return SCOPE_OK;
-        default:
-            return SCOPE_ERR_UNKNOWN;
-    }
+    *channel = selectedChannel;
+    *enable = ((enableMask & SCOPE_CHANNEL_BIT(selectedChannel)) != 0U) ? 1U : 0U;
+    *downsampleValue = downsample[selectedChannel - 1U];
+    return SCOPE_OK;
 }
 
 uint16_t SCOPE_readTrigger(uint32_t *value)
