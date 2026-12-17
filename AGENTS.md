@@ -238,7 +238,7 @@ Project B explores two variants and compares them:
 ### 3.8 Transient recorder: handwritten C in Project A
 
 The transient recorder (`scope/`) is the exception to "Project A is fully
-generated". It is plain C, called from C Caller and C Function blocks directly
+generated". It is plain C, called from C Function blocks (no C Caller) directly
 in `LabPSU_CPU01` and `LabPSU_CPU02` (no Simulink library, no S-Functions), and
 tested on the host in `test/unit/`.
 

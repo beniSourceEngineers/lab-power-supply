@@ -56,7 +56,7 @@ classdef CheckScopeProbesTest < matlab.unittest.TestCase
         end
 
         function acceptsAModelWithoutProbes(testCase)
-            blocks = find_system(testCase.Model, 'LookUnderMasks', 'all', 'BlockType', 'CCaller');
+            blocks = find_system(testCase.Model, 'LookUnderMasks', 'all', 'BlockType', 'CFunction');
             for k = 1:numel(blocks)
                 set_param(blocks{k}, 'Commented', 'on');
             end

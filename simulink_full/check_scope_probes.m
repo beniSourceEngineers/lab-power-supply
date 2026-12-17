@@ -9,7 +9,7 @@ function probes = check_scope_probes(model)
 %            probes than channels.
 %   Warning: the model has no probe.
 %
-%   A probe is a C Caller block that calls SCOPE_probeSampleF32 or
+%   A probe is a C Function block that calls SCOPE_probeSampleF32 or
 %   SCOPE_probeSampleU32. Commented-out blocks and referenced models are not
 %   searched.
 %
@@ -20,7 +20,7 @@ load_system(model);
 maxId = num_channels();
 blocks = find_system(model, 'LookUnderMasks', 'all', 'FollowLinks', 'on', ...
     'MatchFilter', @Simulink.match.activeVariants, 'IncludeCommented', 'off', ...
-    'RegExp', 'on', 'BlockType', '^CCaller$', 'FunctionName', '^SCOPE_probeSample(F32|U32)$');
+    'RegExp', 'on', 'BlockType', '^CFunction$', 'OutputCode', '\<SCOPE_probeSample(F32|U32)\s*\(');
 
 probes = struct('id', {}, 'sid', {}, 'path', {});
 for k = 1:numel(blocks)
