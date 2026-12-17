@@ -1,10 +1,14 @@
-"""Zoomable plot of a scope recording for Jupyter.
+"""Plot of a scope recording for Jupyter, with matplotlib.
 
 Independent of the connection (SCI, CANopen) and of the rest of this package, so
-this file can be copied next to a notebook. Needs plotly.
+this file can be copied next to a notebook. Needs matplotlib.
 
+    %matplotlib tk
     import scope_plot
-    scope_plot.plot(words, names={1: "DC link voltage"}).show()
+    fig = scope_plot.plot(words, names={1: "DC link voltage"})
+
+`%matplotlib tk` opens a window with zoom and pan. `%matplotlib widget` does the
+same inside the notebook, but needs ipympl. `%matplotlib inline` is a still image.
 
 `words` are the values of all data slices in one list, see doc/scope_canopen.md.
 """
@@ -55,29 +59,21 @@ def _stale(record: int) -> ValueError:
 
 
 def plot(words: Sequence[int], names: Mapping[int, str] | None = None, uint32_channels: Collection[int] = ()):
-    """Returns a plotly figure with one plot for each channel and a common time axis.
-
-    Drag to zoom, double-click to reset, hover to read values."""
-    import plotly.graph_objects as go
-    from plotly.subplots import make_subplots
+    """Returns a matplotlib figure with one plot for each channel. Zooming in time
+    applies to all of them."""
+    import matplotlib.pyplot as plt
 
     channels = decode(words, uint32_channels)
     if not channels:
         raise ValueError("the recording is empty")
     names = names or {}
-    titles = [f"{ch}: {names[ch]}" if ch in names else f"Channel {ch}" for ch in channels]
     rows = len(channels)
-    height = 120 + 200 * rows
-    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, subplot_titles=titles,
-                        vertical_spacing=min(0.2, 45 / height))
-    for row, (title, (times, values)) in enumerate(zip(titles, channels.values()), start=1):
-        fig.add_trace(
-            go.Scatter(x=[t * 1e3 for t in times], y=values, name=title, mode="lines+markers",
-                       line={"color": LINE_COLOR, "width": 2}, marker={"size": 4},
-                       hovertemplate="%{x:.3f} ms: %{y:.6g}<extra></extra>"),
-            row=row, col=1,
-        )
-    fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
-    fig.update_xaxes(title_text="Time in ms", row=rows, col=1)
-    fig.update_layout(height=height, showlegend=False, template="plotly_white", margin={"t": 50, "r": 20})
+    fig, axes = plt.subplots(rows, 1, sharex=True, squeeze=False, figsize=(10, 1 + 2 * rows), layout="constrained")
+    for ax, (channel, (times, values)) in zip(axes[:, 0], channels.items()):
+        ax.plot([t * 1e3 for t in times], values, color=LINE_COLOR, linewidth=1.5, marker=".", markersize=3)
+        ax.set_title(f"{channel}: {names[channel]}" if channel in names else f"Channel {channel}", fontsize=10)
+        ax.ticklabel_format(axis="y", useOffset=False)
+        ax.grid(color="#e1e0d9", linewidth=0.8)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[-1, 0].set_xlabel("Time in ms")
     return fig

@@ -30,14 +30,21 @@ def test_empty_record_before_data_is_an_error():
         decode([0, 1195551288] + record(2, 90, 1.0))
 
 
-def test_plot_has_one_row_for_each_channel():
-    pytest.importorskip("plotly")
+@pytest.fixture
+def no_window():
+    pytest.importorskip("matplotlib").use("Agg")
+    yield
+    import matplotlib.pyplot as plt
+
+    plt.close("all")
+
+
+def test_plot_has_one_row_for_each_channel(no_window):
     fig = plot(record(1, 0, 1.0) + record(4, 1, 2.0), names={4: "Voltage"})
-    assert [t.name for t in fig.data] == ["Channel 1", "4: Voltage"]
-    assert list(fig.data[1].y) == [2.0]
+    assert [ax.get_title() for ax in fig.axes] == ["Channel 1", "4: Voltage"]
+    assert list(fig.axes[1].lines[0].get_ydata()) == [2.0]
 
 
-def test_plot_of_an_empty_recording_is_an_error():
-    pytest.importorskip("plotly")
+def test_plot_of_an_empty_recording_is_an_error(no_window):
     with pytest.raises(ValueError, match="empty"):
         plot([0] * 16)
