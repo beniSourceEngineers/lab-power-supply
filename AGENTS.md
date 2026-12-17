@@ -250,6 +250,10 @@ tested on the host in `test/unit/`.
 - Global functions are named `SCOPE_functionName`, e.g. `SCOPE_bufferStart`.
   File-local (`static`) functions have no prefix.
 - Probe blocks belong in the top models, not in `control/models/`.
+- Each access to the ScopeServer object has its own function and its own block on
+  the top page of `LabPSU_CPU02`, e.g. `SCOPE_writeTriggerSettings`.
+  `SciProtocol` must stay a virtual subsystem, because these blocks run between
+  its two MATLAB Functions.
 - `simulink_full/check_scope_probes.m` runs at every model update of
   `LabPSU_CPU01` (InitFcn). It lists the probes with links to their blocks and
   stops the update if an ID is used twice, is not 1 to 16 or is not a constant.

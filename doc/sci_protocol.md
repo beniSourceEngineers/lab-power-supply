@@ -97,8 +97,19 @@ host simple (send, wait for response with timeout, retry).
 
 ### 5.1 ScopeServer object (transient recorder)
 
-Key = `0x0200 + 0x10 * IdxOffset + sub`. `sciProtocol` forwards the range
-`0x0200–0x02FF` to `SCOPE_write()` / `SCOPE_read()` in `scope/ScopeServer.c`.
+Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
+`scope/ScopeServer.c` and its own block on the top page of `LabPSU_CPU02`, e.g.
+`SCOPE_writeTriggerSettings`. `sciProtocol` selects the block (`scopeFunction`,
+0 = none), and `sciResponse` sends its result in the same step.
+
+| IdxOffset | Member | Write | Read |
+|---|---|---|---|
+| 0 | trigger | 1: `SCOPE_writeTrigger` | 5: `SCOPE_readTrigger` |
+| 1 | triggerSettings | 2: `SCOPE_writeTriggerSettings` | 6: `SCOPE_readTriggerSettings` |
+| 2 | triggerState | read-only | 7: `SCOPE_readTriggerState` |
+| 3 | channelSettings | 3: `SCOPE_writeChannelSettings` | 8: `SCOPE_readChannelSettings` |
+| 4 | dataIndex | 4: `SCOPE_writeDataIndex` | 9: `SCOPE_readDataIndex` |
+| 5 | dataSlice | read-only | 10: `SCOPE_readDataSlice` |
 
 | Key | Member | Access | Values |
 |---|---|---|---|
