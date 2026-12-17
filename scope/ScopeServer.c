@@ -198,13 +198,14 @@ uint16_t SCOPE_readDataIndex(uint32_t *value)
     return SCOPE_OK;
 }
 
-uint16_t SCOPE_readDataSlice(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readDataSlice(uint32_t *value)
 {
-    if (sub >= SCOPE_SLICE_WORDS)
+    uint16_t i;
+
+    for (i = 0U; i < SCOPE_SLICE_WORDS; i++)
     {
-        return SCOPE_ERR_UNKNOWN;
+        value[i] = dataSlice[i];
     }
-    *value = dataSlice[sub];
     return SCOPE_OK;
 }
 

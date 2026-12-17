@@ -46,11 +46,9 @@ protected:
         std::vector<uint32_t> words;
         for (uint32_t index = 0; index < SCOPE_NUM_SLICES; ++index) {
             EXPECT_EQ(SCOPE_OK, SCOPE_writeDataIndex(index));
-            for (uint16_t i = 0; i < SCOPE_SLICE_WORDS; ++i) {
-                uint32_t v = 0U;
-                EXPECT_EQ(SCOPE_OK, SCOPE_readDataSlice(i, &v));
-                words.push_back(v);
-            }
+            uint32_t slice[SCOPE_SLICE_WORDS] = {0U};
+            EXPECT_EQ(SCOPE_OK, SCOPE_readDataSlice(slice));
+            words.insert(words.end(), slice, slice + SCOPE_SLICE_WORDS);
         }
         return words;
     }

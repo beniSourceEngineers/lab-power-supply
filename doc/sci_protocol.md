@@ -132,6 +132,8 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
   their range. Each write of one value passes all three on.
   `SCOPE_readTriggerSettings` and `SCOPE_readChannelSettings` also return all
   three values at once, and a switch in their block selects the one for `sub`.
+- `SCOPE_readDataSlice` returns all 16 values of the slice. A selector in its
+  block picks the one for `sub`.
 - Before the first write of triggerSettings.channel, level and edge are only
   cached. They read back as 0 until the channel is written.
 - A record is ID (bits 31 to 24) and time stamp (bits 23 to 0, 1.28 µs per

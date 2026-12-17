@@ -13,7 +13,6 @@ extern "C" {
 
 /* Return values, equal to the NACK codes in doc/sci_protocol.md */
 #define SCOPE_OK              0U
-#define SCOPE_ERR_UNKNOWN     2U         /* no such element */
 #define SCOPE_ERR_RANGE       4U
 #define SCOPE_ERR_NOT_ALLOWED 5U         /* not in the current state */
 
@@ -41,8 +40,8 @@ uint16_t SCOPE_readChannelSettings(uint32_t *channel, uint32_t *enable, uint32_t
 uint16_t SCOPE_writeDataIndex(uint32_t value);
 uint16_t SCOPE_readDataIndex(uint32_t *value);
 
-/* sub: 0..15 = element */
-uint16_t SCOPE_readDataSlice(uint16_t sub, uint32_t *value);
+/* Copies the loaded slice. value must have 16 elements (SCOPE_SLICE_WORDS). */
+uint16_t SCOPE_readDataSlice(uint32_t *value);
 
 #ifdef __cplusplus
 }
