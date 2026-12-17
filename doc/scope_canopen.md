@@ -93,8 +93,10 @@ write `trigger` = 3 to record anyway, or 1 to stop.
 1. Read `numberOfSlices` once.
 2. For each index from 0 to `numberOfSlices - 1`:
    1. Write `dataIndex`. This loads the slice.
-   2. Read all 16 values of `dataSlice`.
-   3. Stop if a record has ID 0. Everything after it is empty.
+   2. Wait until the firmware has loaded the slice, for example 10 ms. This is
+      only needed if the write is confirmed before the firmware has handled it.
+   3. Read all 16 values of `dataSlice`.
+   4. Stop if a record has ID 0. Everything after it is empty.
 
 The data stays in the memory until the next arm or force, so it can be read again.
 
@@ -138,6 +140,9 @@ A slice has 8 records. Each record is two values:
 - One tick of the time stamp is 1.28 µs. It wraps about every 21 s, so add up the
   differences from record to record modulo 2^24.
 - With arm, record 0 is the sample that fired the trigger.
+
+`tools/python/src/labpsu_sci/scope_plot.py` decodes the data, checks it for old
+records and plots it in Jupyter. The decoding in short:
 
 ```python
 import struct
