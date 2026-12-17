@@ -12,7 +12,7 @@ extern "C" {
 void SCOPE_init(void);
 
 /* Every 1 ms: status comes from CPU1, cmd goes to CPU1. */
-void SCOPE_step(const ScopeStatus *status, ScopeCmd *cmd);
+void SCOPE_step(const Scope_status *status, Scope_command *cmd);
 
 #ifdef __cplusplus
 }

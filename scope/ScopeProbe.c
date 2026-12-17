@@ -20,7 +20,7 @@ typedef union
 #define SIDE_ABOVE   2U              /* value >= level */
 
 static volatile uint16_t state = SCOPE_STATE_IDLE;
-static ScopeCmd settings;                        /* valid while not idle */
+static Scope_command settings;                   /* valid while not idle */
 static uint16_t lastSeq;
 static uint16_t synchronised;                    /* 1 = lastSeq is valid */
 static uint16_t lastSide;
@@ -140,7 +140,7 @@ static uint32_t channel_mask(void)
 
 /* Takes the settings and clears the buffer. The state is idle meanwhile, so
  * no probe uses them. */
-static void prepare(const ScopeCmd *cmd)
+static void prepare(const Scope_command *cmd)
 {
     uint16_t i;
 
@@ -158,7 +158,7 @@ static void prepare(const ScopeCmd *cmd)
     SCOPE_bufferStart();
 }
 
-static void execute(const ScopeCmd *cmd)
+static void execute(const Scope_command *cmd)
 {
     uint16_t saved;
 
@@ -215,7 +215,7 @@ void SCOPE_probeManagerInit(void)
     SCOPE_bufferStart();            /* GS RAM is not initialised at boot */
 }
 
-void SCOPE_probeManagerStep(const ScopeCmd *cmd, ScopeStatus *status)
+void SCOPE_probeManagerStep(const Scope_command *cmd, Scope_status *status)
 {
     if (cmd->check == SCOPE_cmdCheck(cmd))
     {

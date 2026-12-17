@@ -48,8 +48,8 @@ protected:
         return status.state;
     }
 
-    ScopeCmd cmd;
-    ScopeStatus status;
+    Scope_command cmd;
+    Scope_status status;
 };
 
 TEST_F(ScopeProbeTest, ReportsRunningProbes) {

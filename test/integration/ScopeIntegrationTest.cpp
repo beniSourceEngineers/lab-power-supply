@@ -29,8 +29,8 @@ protected:
                 SCOPE_probeSampleU32(2U, cycle);
                 ++cycle;
             }
-            const ScopeCmd received = cmd; // one step old, as over IPC
-            const ScopeStatus sent = status;
+            const Scope_command received = cmd; // one step old, as over IPC
+            const Scope_status sent = status;
             SCOPE_probeManagerStep(&received, &status);
             SCOPE_step(&sent, &cmd);
         }
@@ -57,8 +57,8 @@ protected:
         return words;
     }
 
-    ScopeCmd cmd;
-    ScopeStatus status;
+    Scope_command cmd;
+    Scope_status status;
     uint32_t cycle;
     uint32_t stepAt = 1000U;
 };

@@ -17,8 +17,8 @@ static uint32_t enableMask;
 static uint16_t downsample[SCOPE_NUM_CHANNELS];
 static uint16_t selectedChannel;
 
-static ScopeCmd command;             /* sent to CPU1 every step */
-static ScopeStatus probes;           /* last status from CPU1 */
+static Scope_command command;        /* sent to CPU1 every step */
+static Scope_status probes;          /* last status from CPU1 */
 static uint16_t stateUntilAck;       /* reported until CPU1 has acknowledged */
 
 static uint32_t dataIndex;
@@ -291,7 +291,7 @@ void SCOPE_init(void)
     stateUntilAck = SCOPE_STATE_IDLE;
 }
 
-void SCOPE_step(const ScopeStatus *status, ScopeCmd *cmd)
+void SCOPE_step(const Scope_status *status, Scope_command *cmd)
 {
     if (status->check == SCOPE_statusCheck(status))
     {
