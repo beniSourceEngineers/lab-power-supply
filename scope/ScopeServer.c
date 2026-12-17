@@ -54,7 +54,7 @@ static void send(uint16_t cmd, uint16_t expectedState)
     command.seq++;
 }
 
-static uint16_t write_trigger(uint32_t value)
+uint16_t SCOPE_writeTrigger(uint32_t value)
 {
     const uint16_t state = current_state();
 
@@ -85,7 +85,7 @@ static uint16_t write_trigger(uint32_t value)
     return SCOPE_ERR_RANGE;
 }
 
-static uint16_t write_trigger_settings(uint16_t sub, uint32_t value)
+uint16_t SCOPE_writeTriggerSettings(uint16_t sub, uint32_t value)
 {
     switch (sub)
     {
@@ -111,7 +111,7 @@ static uint16_t write_trigger_settings(uint16_t sub, uint32_t value)
     }
 }
 
-static uint16_t write_channel_settings(uint16_t sub, uint32_t value)
+uint16_t SCOPE_writeChannelSettings(uint16_t sub, uint32_t value)
 {
     const uint32_t bit = SCOPE_CHANNEL_BIT(selectedChannel);
 
@@ -153,7 +153,7 @@ static uint16_t write_channel_settings(uint16_t sub, uint32_t value)
     }
 }
 
-static uint16_t write_data_index(uint32_t value)
+uint16_t SCOPE_writeDataIndex(uint32_t value)
 {
     const volatile ScopeRecord *record;
     uint16_t i;
@@ -177,28 +177,7 @@ static uint16_t write_data_index(uint32_t value)
     return SCOPE_OK;
 }
 
-uint16_t SCOPE_write(uint16_t idxOffset, uint16_t sub, uint32_t value)
-{
-    switch (idxOffset)
-    {
-        case SCOPE_OBJ_TRIGGER:
-            return (sub == 0U) ? write_trigger(value) : SCOPE_ERR_UNKNOWN;
-        case SCOPE_OBJ_TRIGGER_SETTINGS:
-            return write_trigger_settings(sub, value);
-        case SCOPE_OBJ_TRIGGER_STATE:
-            return (sub == 0U) ? SCOPE_ERR_READ_ONLY : SCOPE_ERR_UNKNOWN;
-        case SCOPE_OBJ_CHANNEL_SETTINGS:
-            return write_channel_settings(sub, value);
-        case SCOPE_OBJ_DATA_INDEX:
-            return (sub == 0U) ? write_data_index(value) : SCOPE_ERR_UNKNOWN;
-        case SCOPE_OBJ_DATA_SLICE:
-            return (sub < SCOPE_SLICE_WORDS) ? SCOPE_ERR_READ_ONLY : SCOPE_ERR_UNKNOWN;
-        default:
-            return SCOPE_ERR_UNKNOWN;
-    }
-}
-
-static uint16_t read_trigger_settings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readTriggerSettings(uint16_t sub, uint32_t *value)
 {
     switch (sub)
     {
@@ -209,7 +188,7 @@ static uint16_t read_trigger_settings(uint16_t sub, uint32_t *value)
     }
 }
 
-static uint16_t read_channel_settings(uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readChannelSettings(uint16_t sub, uint32_t *value)
 {
     switch (sub)
     {
@@ -227,37 +206,32 @@ static uint16_t read_channel_settings(uint16_t sub, uint32_t *value)
     }
 }
 
-uint16_t SCOPE_read(uint16_t idxOffset, uint16_t sub, uint32_t *value)
+uint16_t SCOPE_readTrigger(uint32_t *value)
 {
-    if (idxOffset == SCOPE_OBJ_TRIGGER_SETTINGS)
-    {
-        return read_trigger_settings(sub, value);
-    }
-    if (idxOffset == SCOPE_OBJ_CHANNEL_SETTINGS)
-    {
-        return read_channel_settings(sub, value);
-    }
-    if (idxOffset == SCOPE_OBJ_DATA_SLICE)
-    {
-        if (sub >= SCOPE_SLICE_WORDS)
-        {
-            return SCOPE_ERR_UNKNOWN;
-        }
-        *value = dataSlice[sub];
-        return SCOPE_OK;
-    }
+    *value = command.command;
+    return SCOPE_OK;
+}
 
-    if (sub != 0U)
+uint16_t SCOPE_readTriggerState(uint32_t *value)
+{
+    *value = current_state();
+    return SCOPE_OK;
+}
+
+uint16_t SCOPE_readDataIndex(uint32_t *value)
+{
+    *value = dataIndex;
+    return SCOPE_OK;
+}
+
+uint16_t SCOPE_readDataSlice(uint16_t sub, uint32_t *value)
+{
+    if (sub >= SCOPE_SLICE_WORDS)
     {
         return SCOPE_ERR_UNKNOWN;
     }
-    switch (idxOffset)
-    {
-        case SCOPE_OBJ_TRIGGER:       *value = command.command;  return SCOPE_OK;
-        case SCOPE_OBJ_TRIGGER_STATE: *value = current_state();  return SCOPE_OK;
-        case SCOPE_OBJ_DATA_INDEX:    *value = dataIndex;        return SCOPE_OK;
-        default:                      return SCOPE_ERR_UNKNOWN;
-    }
+    *value = dataSlice[sub];
+    return SCOPE_OK;
 }
 
 void SCOPE_init(void)

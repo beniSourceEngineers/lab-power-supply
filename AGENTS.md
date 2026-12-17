@@ -238,7 +238,7 @@ Project B explores two variants and compares them:
 ### 3.8 Transient recorder: handwritten C in Project A
 
 The transient recorder (`scope/`) is the exception to "Project A is fully
-generated". It is plain C, called from C Caller and C Function blocks directly
+generated". It is plain C, called from C Function blocks (no C Caller) directly
 in `LabPSU_CPU01` and `LabPSU_CPU02` (no Simulink library, no S-Functions), and
 tested on the host in `test/unit/`.
 
@@ -250,6 +250,10 @@ tested on the host in `test/unit/`.
 - Global functions are named `SCOPE_functionName`, e.g. `SCOPE_bufferStart`.
   File-local (`static`) functions have no prefix.
 - Probe blocks belong in the top models, not in `control/models/`.
+- Each access to the ScopeServer object has its own function and its own block on
+  the top page of `LabPSU_CPU02`, e.g. `SCOPE_writeTriggerSettings`.
+  `SciProtocol` must stay a virtual subsystem, because these blocks run between
+  its two MATLAB Functions.
 - `simulink_full/check_scope_probes.m` runs at every model update of
   `LabPSU_CPU01` (InitFcn). It lists the probes with links to their blocks and
   stops the update if an ID is used twice, is not 1 to 16 or is not a constant.

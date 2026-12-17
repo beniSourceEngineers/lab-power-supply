@@ -36,22 +36,20 @@ protected:
         }
     }
 
-    static void write(uint16_t obj, uint16_t sub, uint32_t value) {
-        ASSERT_EQ(SCOPE_OK, SCOPE_write(obj, sub, value));
-    }
-
-    static uint32_t read(uint16_t obj, uint16_t sub = 0U) {
+    static uint32_t state() {
         uint32_t v = 0U;
-        EXPECT_EQ(SCOPE_OK, SCOPE_read(obj, sub, &v));
+        EXPECT_EQ(SCOPE_OK, SCOPE_readTriggerState(&v));
         return v;
     }
 
     static std::vector<uint32_t> download() {
         std::vector<uint32_t> words;
         for (uint32_t index = 0; index < SCOPE_NUM_SLICES; ++index) {
-            write(SCOPE_OBJ_DATA_INDEX, 0U, index);
+            EXPECT_EQ(SCOPE_OK, SCOPE_writeDataIndex(index));
             for (uint16_t i = 0; i < SCOPE_SLICE_WORDS; ++i) {
-                words.push_back(read(SCOPE_OBJ_DATA_SLICE, i));
+                uint32_t v = 0U;
+                EXPECT_EQ(SCOPE_OK, SCOPE_readDataSlice(i, &v));
+                words.push_back(v);
             }
         }
         return words;
@@ -65,21 +63,21 @@ protected:
 
 TEST_F(ScopeIntegrationTest, ArmTriggerRecordAndDownloadTwice) {
     for (uint32_t ch = 1U; ch <= 2U; ++ch) {
-        write(SCOPE_OBJ_CHANNEL_SETTINGS, 1U, ch);
-        write(SCOPE_OBJ_CHANNEL_SETTINGS, 2U, 1U);
-        write(SCOPE_OBJ_CHANNEL_SETTINGS, 3U, ch); // factors 1 and 2
+        ASSERT_EQ(SCOPE_OK, SCOPE_writeChannelSettings(1U, ch));
+        ASSERT_EQ(SCOPE_OK, SCOPE_writeChannelSettings(2U, 1U));
+        ASSERT_EQ(SCOPE_OK, SCOPE_writeChannelSettings(3U, ch)); // factors 1 and 2
     }
-    write(SCOPE_OBJ_TRIGGER_SETTINGS, 1U, 1U);
-    write(SCOPE_OBJ_TRIGGER_SETTINGS, 2U, 0x40200000U); // 2.5
-    write(SCOPE_OBJ_TRIGGER, 0U, SCOPE_CMD_ARM);
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(1U, 1U));
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(2U, 0x40200000U)); // 2.5
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeTrigger(SCOPE_CMD_ARM));
     runMs(50U);
-    EXPECT_EQ(SCOPE_STATE_ARMED, read(SCOPE_OBJ_TRIGGER_STATE));
+    EXPECT_EQ(SCOPE_STATE_ARMED, state());
 
     runMs(60U);
-    EXPECT_EQ(SCOPE_STATE_TRIGGERED, read(SCOPE_OBJ_TRIGGER_STATE));
+    EXPECT_EQ(SCOPE_STATE_TRIGGERED, state());
 
     runMs(300U);
-    ASSERT_EQ(SCOPE_STATE_IDLE, read(SCOPE_OBJ_TRIGGER_STATE));
+    ASSERT_EQ(SCOPE_STATE_IDLE, state());
 
     const std::vector<uint32_t> words = download();
     EXPECT_EQ(words, download());
