@@ -258,4 +258,46 @@ TEST_F(ScopeProbeTest, ArmWithoutAValidTriggerChannelStaysIdle) {
     EXPECT_EQ(SCOPE_STATE_IDLE, send(SCOPE_CMD_ARM));
 }
 
+TEST_F(ScopeProbeTest, WithoutProbesNothingStarts) {
+    SCOPE_probeManagerInit();       // no probe has run since
+    cmd.enableMask = 0xFFFFU;
+    step();
+    EXPECT_EQ(SCOPE_STATE_IDLE, send(SCOPE_CMD_ARM));
+    EXPECT_EQ(SCOPE_STATE_IDLE, send(SCOPE_CMD_FORCE));
+    EXPECT_EQ(0U, status.channelMask);
+    EXPECT_EQ(0U, scopeRam[0].head);
+}
+
+TEST_F(ScopeProbeTest, AllChannelsShareTheBufferAndAnotherProbeIsIgnored) {
+    for (uint16_t id = 1U; id <= SCOPE_NUM_CHANNELS; ++id) {
+        SCOPE_probeSampleU32(id, 0U);
+    }
+    cmd.enableMask = 0xFFFFU;
+    send(SCOPE_CMD_FORCE);
+    unsigned cycles = 0;
+    while (step() == SCOPE_STATE_TRIGGERED) {
+        for (uint16_t id = 1U; id <= SCOPE_NUM_CHANNELS + 1U; ++id) {
+            SCOPE_probeSampleU32(id, cycles);
+        }
+        ASSERT_LT(++cycles, 1000U);
+    }
+    EXPECT_EQ(128U, cycles);
+    for (unsigned i = 0; i < SCOPE_NUM_RECORDS; ++i) {
+        ASSERT_EQ(i % SCOPE_NUM_CHANNELS + 1U, idOf(i));
+    }
+}
+
+// The C code cannot tell two probes with the same ID apart. This is why
+// check_scope_probes.m rejects them in the model.
+TEST_F(ScopeProbeTest, ProbesWithTheSameIdAreMixedAndTriggerByMistake) {
+    send(SCOPE_CMD_ARM);
+    SCOPE_probeSampleF32(1U, 0.0F); // constant signal below the level
+    SCOPE_probeSampleF32(1U, 5.0F); // constant signal above the level
+    EXPECT_EQ(SCOPE_STATE_TRIGGERED, step());
+    SCOPE_probeSampleF32(1U, 0.0F);
+    EXPECT_EQ(5.0F, number(scopeRam[0].data));
+    EXPECT_EQ(0.0F, number(scopeRam[1].data));
+    EXPECT_EQ(idOf(0), idOf(1));
+}
+
 } // namespace
