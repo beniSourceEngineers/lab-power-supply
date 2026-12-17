@@ -40,6 +40,15 @@ uv run labpsu-scope --sim --channel 1     # no trigger: record at once
 `2/2` is channel 2 with downsample factor 2. The serial port can only be used by
 one program, so disconnect the GUI first.
 
+`scope_plot.py` plots a recording in Jupyter with zoom and hover. It needs
+`plotly` and nothing else from this package, so it can be copied next to a
+notebook and used with data read over CANopen (`doc/scope_canopen.md`):
+
+```python
+import scope_plot
+scope_plot.plot(words, names={1: "DC link voltage"}).show()
+```
+
 ## Tests
 
 ```sh
@@ -54,6 +63,7 @@ uv run pytest
 | `src/labpsu_sci/transport.py` | Serial link thread: one request at a time, waits for the matching response |
 | `src/labpsu_sci/simulator.py` | Simulated CPU2 behind a `serial.Serial`-like interface |
 | `src/labpsu_sci/scope_monitor.py` | `ScopeMonitor`: control and download of the transient recorder |
+| `src/labpsu_sci/scope_plot.py` | Plot of a recording for Jupyter |
 | `src/labpsu_sci/gui.py` | Dear PyGui front end |
 
 When keys or commands change in `doc/sci_protocol.md`, update `KEYS` /
