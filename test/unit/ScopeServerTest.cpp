@@ -28,12 +28,6 @@ protected:
         return v;
     }
 
-    static uint32_t read(uint16_t (*function)(uint16_t, uint32_t*), uint16_t sub) {
-        uint32_t v = 0xFFFFFFFFU;
-        EXPECT_EQ(SCOPE_OK, function(sub, &v));
-        return v;
-    }
-
     typedef std::vector<uint32_t> Settings;
 
     static Settings read(uint16_t (*function)(uint32_t*, uint32_t*, uint32_t*)) {
@@ -233,10 +227,14 @@ TEST_F(ScopeServerTest, SliceIsACopyOfEightRecords) {
         for (unsigned index : {255U, 0U, 1U}) {
             ASSERT_EQ(SCOPE_OK, SCOPE_writeDataIndex(index));
             EXPECT_EQ(index, read(SCOPE_readDataIndex));
-            for (uint16_t r = 0; r < 8U; ++r) {
-                EXPECT_EQ(0x01000000U + 8U * index + r, read(SCOPE_readDataSlice, 2U * r));
-                EXPECT_EQ(5000U + 8U * index + r, read(SCOPE_readDataSlice, 2U * r + 1U));
+            uint32_t slice[SCOPE_SLICE_WORDS + 1U] = {0U};
+            slice[SCOPE_SLICE_WORDS] = 0xFFFFFFFFU; // must not be written
+            ASSERT_EQ(SCOPE_OK, SCOPE_readDataSlice(slice));
+            for (unsigned r = 0; r < 8U; ++r) {
+                EXPECT_EQ(0x01000000U + 8U * index + r, slice[2U * r]);
+                EXPECT_EQ(5000U + 8U * index + r, slice[2U * r + 1U]);
             }
+            EXPECT_EQ(0xFFFFFFFFU, slice[SCOPE_SLICE_WORDS]);
         }
     }
 }
@@ -248,9 +246,21 @@ TEST_F(ScopeServerTest, RejectsValuesOutOfRange) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(0x10000U));
 }
 
-TEST_F(ScopeServerTest, RejectsAnUnknownSliceElement) {
-    uint32_t v;
-    EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readDataSlice(16U, &v));
+TEST_F(ScopeServerTest, NumberOfSlicesIsTheLimitOfTheDataIndex) {
+    const uint32_t slices = read(SCOPE_readNumberOfSlices);
+    EXPECT_EQ(SCOPE_NUM_SLICES, slices);
+    EXPECT_EQ(SCOPE_OK, SCOPE_writeDataIndex(slices - 1U));
+    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(slices));
+}
+
+TEST_F(ScopeServerTest, RejectedDataIndexKeepsTheSlice) {
+    scopeRam[0].head = 0x02000001U;
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeDataIndex(0U));
+    scopeRam[0].head = 0x03000002U;
+    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(256U));
+    uint32_t slice[SCOPE_SLICE_WORDS] = {0U};
+    EXPECT_EQ(SCOPE_OK, SCOPE_readDataSlice(slice));
+    EXPECT_EQ(0x02000001U, slice[0]);
 }
 
 } // namespace

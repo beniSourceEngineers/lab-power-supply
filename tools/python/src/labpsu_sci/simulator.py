@@ -72,7 +72,7 @@ class SimulatedScope:
             return 0, (ch, int(ch in self._enabled), self._downsample[ch])[sub - 1]
         if obj == 5:
             return 0, self._slice[sub]
-        values = {0: self._trigger, 2: self.state(), 4: self._index}
+        values = {0: self._trigger, 2: self.state(), 4: self._index, 6: self.RECORDS // 8}
         if sub == 0 and obj in values:
             return 0, values[obj]
         return 2, 0
@@ -80,7 +80,7 @@ class SimulatedScope:
     def write(self, key: int, value: int) -> int:
         """Returns the error code, 0 = ok."""
         obj, sub = (key >> 4) & 0xF, key & 0xF
-        if obj == 5 or (obj, sub) == (2, 0):
+        if obj == 5 or (obj, sub) in ((2, 0), (6, 0)):
             return 3
         if (obj, sub) == (0, 0):
             return self._command(value)
