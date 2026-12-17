@@ -67,8 +67,7 @@ TEST_F(ScopeIntegrationTest, ArmTriggerRecordAndDownloadTwice) {
         ASSERT_EQ(SCOPE_OK, SCOPE_writeChannelSettings(2U, 1U));
         ASSERT_EQ(SCOPE_OK, SCOPE_writeChannelSettings(3U, ch)); // factors 1 and 2
     }
-    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(1U, 1U));
-    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(2U, 0x40200000U)); // 2.5
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(1U, 0x40200000U, SCOPE_EDGE_RISING)); // 2.5
     ASSERT_EQ(SCOPE_OK, SCOPE_writeTrigger(SCOPE_CMD_ARM));
     runMs(50U);
     EXPECT_EQ(SCOPE_STATE_ARMED, state());

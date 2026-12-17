@@ -58,16 +58,15 @@ TEST_F(ScopeServerTest, SettingsReachCpu1OnlyTogetherWithArm) {
     enable(1U);
     enable(2U);
     SCOPE_writeChannelSettings(3U, 5U);
-    SCOPE_writeTriggerSettings(1U, 2U);
-    SCOPE_writeTriggerSettings(2U, 0x3F800000U);
-    SCOPE_writeTriggerSettings(3U, SCOPE_EDGE_FALLING);
+    SCOPE_writeTriggerSettings(1U, 0x40000000U, SCOPE_EDGE_BOTH); // replaced by the next write
+    SCOPE_writeTriggerSettings(2U, 0x3F800000U, SCOPE_EDGE_FALLING);
     const uint16_t seq = cmd.seq;
     step();
     EXPECT_EQ(seq, cmd.seq);
     EXPECT_EQ(0U, cmd.enableMask);
 
     EXPECT_EQ(SCOPE_OK, SCOPE_writeTrigger(SCOPE_CMD_ARM));
-    SCOPE_writeTriggerSettings(2U, 0U); // too late for this arm
+    SCOPE_writeTriggerSettings(1U, 0U, SCOPE_EDGE_RISING); // too late for this arm
     step();
 
     EXPECT_EQ(seq + 1U, cmd.seq);
@@ -82,7 +81,7 @@ TEST_F(ScopeServerTest, SettingsReachCpu1OnlyTogetherWithArm) {
 
 TEST_F(ScopeServerTest, OldStateIsHiddenUntilArmIsAcknowledged) {
     enable(1U);
-    SCOPE_writeTriggerSettings(1U, 1U);
+    SCOPE_writeTriggerSettings(1U, 0U, SCOPE_EDGE_RISING);
     SCOPE_writeTrigger(SCOPE_CMD_ARM);
     EXPECT_EQ(SCOPE_STATE_ARMED, read(SCOPE_readTriggerState));
     step(); // CPU1 still reports idle for the old seq
@@ -126,7 +125,47 @@ TEST_F(ScopeServerTest, RejectsArmAndForceWithoutChannels) {
     EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, SCOPE_writeTrigger(SCOPE_CMD_FORCE));
     enable(1U);
     EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, SCOPE_writeTrigger(SCOPE_CMD_ARM));
-    SCOPE_writeTriggerSettings(1U, 2U); // not enabled
+    SCOPE_writeTriggerSettings(2U, 0U, SCOPE_EDGE_RISING); // not enabled
+    EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, SCOPE_writeTrigger(SCOPE_CMD_ARM));
+}
+
+TEST_F(ScopeServerTest, TriggerSettingsWrittenWhileArmedWaitForTheNextTrigger) {
+    enable(1U);
+    enable(2U);
+    SCOPE_writeTriggerSettings(1U, 10U, SCOPE_EDGE_RISING);
+    SCOPE_writeTrigger(SCOPE_CMD_ARM);
+    acknowledge(SCOPE_STATE_ARMED);
+    const uint16_t seq = cmd.seq;
+
+    for (uint32_t level = 0U; level < 100U; ++level) {
+        ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(2U, level, SCOPE_EDGE_BOTH));
+        step();
+    }
+    EXPECT_EQ(seq, cmd.seq);
+    EXPECT_EQ(1U, cmd.trigChannel);
+    EXPECT_EQ(10U, cmd.level);
+    EXPECT_EQ(SCOPE_EDGE_RISING, cmd.edge);
+    EXPECT_EQ(SCOPE_STATE_ARMED, read(SCOPE_readTriggerState));
+
+    EXPECT_EQ(SCOPE_OK, SCOPE_writeTrigger(SCOPE_CMD_ARM));
+    step();
+    EXPECT_EQ(2U, cmd.trigChannel);
+    EXPECT_EQ(99U, cmd.level);
+    EXPECT_EQ(SCOPE_EDGE_BOTH, cmd.edge);
+}
+
+TEST_F(ScopeServerTest, RejectedTriggerSettingsChangeNothing) {
+    ASSERT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(16U, 5U, SCOPE_EDGE_FALLING));
+    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(17U, 6U, SCOPE_EDGE_RISING));
+    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(1U, 6U, 3U));
+    EXPECT_EQ(16U, read(SCOPE_readTriggerSettings, 1U));
+    EXPECT_EQ(5U, read(SCOPE_readTriggerSettings, 2U));
+    EXPECT_EQ(SCOPE_EDGE_FALLING, read(SCOPE_readTriggerSettings, 3U));
+}
+
+TEST_F(ScopeServerTest, ChannelZeroCannotBeArmed) {
+    enable(1U);
+    EXPECT_EQ(SCOPE_OK, SCOPE_writeTriggerSettings(0U, 0U, SCOPE_EDGE_RISING));
     EXPECT_EQ(SCOPE_ERR_NOT_ALLOWED, SCOPE_writeTrigger(SCOPE_CMD_ARM));
 }
 
@@ -168,9 +207,6 @@ TEST_F(ScopeServerTest, SliceIsACopyOfEightRecords) {
 TEST_F(ScopeServerTest, RejectsValuesOutOfRange) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTrigger(0U));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTrigger(4U));
-    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(1U, 0U));
-    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(1U, 17U));
-    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeTriggerSettings(3U, 3U));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeChannelSettings(1U, 17U));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeChannelSettings(2U, 2U));
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeChannelSettings(3U, 0x10000U));
@@ -180,7 +216,6 @@ TEST_F(ScopeServerTest, RejectsValuesOutOfRange) {
 
 TEST_F(ScopeServerTest, RejectsAnUnknownSub) {
     uint32_t v;
-    EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_writeTriggerSettings(0U, 1U));
     EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_writeChannelSettings(4U, 1U));
     EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readTriggerSettings(0U, &v));
     EXPECT_EQ(SCOPE_ERR_UNKNOWN, SCOPE_readChannelSettings(4U, &v));

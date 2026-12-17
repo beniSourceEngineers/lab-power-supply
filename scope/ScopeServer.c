@@ -9,7 +9,7 @@
 #define SCOPE_RECORDS scopeRam
 #endif
 
-/* Settings from outside. They reach CPU1 only with arm or force. */
+/* Settings from outside. They reach CPU1 only with SCOPE_writeTrigger(). */
 static uint32_t trigLevel;
 static uint16_t trigChannel;
 static uint16_t trigEdge;
@@ -85,30 +85,16 @@ uint16_t SCOPE_writeTrigger(uint32_t value)
     return SCOPE_ERR_RANGE;
 }
 
-uint16_t SCOPE_writeTriggerSettings(uint16_t sub, uint32_t value)
+uint16_t SCOPE_writeTriggerSettings(uint16_t channel, uint32_t level, uint16_t edge)
 {
-    switch (sub)
+    if ((channel > SCOPE_NUM_CHANNELS) || (edge > SCOPE_EDGE_BOTH))
     {
-        case 1U:
-            if ((value == 0U) || (value > SCOPE_NUM_CHANNELS))
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            trigChannel = (uint16_t)value;
-            return SCOPE_OK;
-        case 2U:
-            trigLevel = value;
-            return SCOPE_OK;
-        case 3U:
-            if (value > SCOPE_EDGE_BOTH)
-            {
-                return SCOPE_ERR_RANGE;
-            }
-            trigEdge = (uint16_t)value;
-            return SCOPE_OK;
-        default:
-            return SCOPE_ERR_UNKNOWN;
+        return SCOPE_ERR_RANGE;
     }
+    trigChannel = channel;
+    trigLevel = level;
+    trigEdge = edge;
+    return SCOPE_OK;
 }
 
 uint16_t SCOPE_writeChannelSettings(uint16_t sub, uint32_t value)

@@ -22,8 +22,13 @@ extern "C" {
 uint16_t SCOPE_writeTrigger(uint32_t value);
 uint16_t SCOPE_readTrigger(uint32_t *value);
 
+/* Writes all trigger settings at once, as often as needed and in any state. They
+ * are applied by the next SCOPE_writeTrigger(). channel 0 = none (cannot arm).
+ * level is the raw bits in the type of the channel. If a value is out of range,
+ * nothing is written. */
+uint16_t SCOPE_writeTriggerSettings(uint16_t channel, uint32_t level, uint16_t edge);
+
 /* sub: 1 = channel, 2 = level, 3 = edge */
-uint16_t SCOPE_writeTriggerSettings(uint16_t sub, uint32_t value);
 uint16_t SCOPE_readTriggerSettings(uint16_t sub, uint32_t *value);
 
 uint16_t SCOPE_readTriggerState(uint32_t *value);

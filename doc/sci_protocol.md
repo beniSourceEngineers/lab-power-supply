@@ -125,6 +125,9 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
 | `0x0250`–`0x025F` | dataSlice[0..15] | R | 8 records of 2 words |
 
 - Settings take effect with the next arm or force. Both clear the buffer.
+- triggerSettings: `sciProtocol` caches the three values and checks their range.
+  Each write passes all of them to
+  `SCOPE_writeTriggerSettings(channel, level, edge)`.
 - A record is ID (bits 31 to 24) and time stamp (bits 23 to 0, 1.28 µs per
   tick), then the raw value. ID 0 = empty, and everything after it is empty too.
 - All channels cover the same time span: the recording ends when the buffer
