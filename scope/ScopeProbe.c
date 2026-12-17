@@ -155,7 +155,7 @@ static void prepare(const ScopeCmd *cmd)
         }
     }
     lastSide = SIDE_UNKNOWN;
-    SCOPE_bufferStart(settings.enableMask);
+    SCOPE_bufferStart();
 }
 
 static void execute(const ScopeCmd *cmd)
@@ -212,7 +212,7 @@ void SCOPE_probeManagerInit(void)
     {
         seen[i] = 0U;
     }
-    SCOPE_bufferStart(0U);          /* GS RAM is not initialised at boot */
+    SCOPE_bufferStart();            /* GS RAM is not initialised at boot */
 }
 
 void SCOPE_probeManagerStep(const ScopeCmd *cmd, ScopeStatus *status)

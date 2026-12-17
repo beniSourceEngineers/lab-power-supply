@@ -90,11 +90,12 @@ TEST_F(ScopeIntegrationTest, ArmTriggerRecordAndDownloadTwice) {
     }
     EXPECT_EQ(0x01U, words[0] >> 24);
     EXPECT_EQ(0x40A00000U, words[1]); // the 5.0 that triggered
-    ASSERT_EQ(1024U, ticks[1].size());
-    ASSERT_EQ(1024U, ticks[2].size());
-    EXPECT_EQ(1023U * 78U, ticks[1].back() - ticks[1].front());
-    EXPECT_EQ(1023U * 156U, ticks[2].back() - ticks[2].front());
+    ASSERT_EQ(1365U, ticks[1].size());
+    ASSERT_EQ(683U, ticks[2].size());
+    EXPECT_EQ(1364U * 78U, ticks[1].back() - ticks[1].front());
+    EXPECT_EQ(682U * 156U, ticks[2].back() - ticks[2].front());
     EXPECT_EQ(ticks[1].front(), ticks[2].front());
+    EXPECT_EQ(ticks[1].back(), ticks[2].back());
 }
 
 } // namespace

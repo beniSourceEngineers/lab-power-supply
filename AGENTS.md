@@ -244,6 +244,8 @@ tested on the host in `test/unit/`.
 
 - Probes store ID + data in one fixed section of GS RAM (`ScopeRam.cmd`, GS7
   and GS8). Only CPU1 owns and writes it; CPU2 reads it directly when idle.
+- All probes fill one linear buffer and stop together when it is full, so every
+  channel covers the same time span. Downsampling one makes all recordings longer.
 - Files are named `ScopeName`, e.g. `ScopeBuffer.c`, `ScopeServer.h`.
 - Global functions are named `SCOPE_functionName`, e.g. `SCOPE_bufferStart`.
   File-local (`static`) functions have no prefix.

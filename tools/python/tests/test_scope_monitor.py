@@ -32,19 +32,19 @@ def test_record_and_download_twice(scope):
     assert scope.download() == records
     ch1 = [r for r in records if r.channel == 1]
     ch2 = [r for r in records if r.channel == 2]
-    assert len(ch1) == len(ch2) == 1024
+    assert (len(ch1), len(ch2)) == (1365, 683)
     assert records[0].time == 0.0
     # The time stamp wraps in this recording.
-    assert ch1[-1].time == pytest.approx(1023 * 78 * TICK_SECONDS)
-    assert ch2[-1].time == pytest.approx(2 * 1023 * 78 * TICK_SECONDS)
+    assert ch1[-1].time == pytest.approx(1364 * 78 * TICK_SECONDS)
+    assert ch2[-1].time == ch1[-1].time
 
 
-def test_uneven_division_skips_the_empty_records(scope):
+def test_recording_fills_the_buffer(scope):
     for channel in (1, 2, 3):
         scope.set_channel(channel)
     scope.force()
     scope.wait_until_idle(timeout=2.0)
-    assert len(scope.download()) == 3 * 682
+    assert len(scope.download()) == 2048
 
 
 def test_download_stops_at_the_first_empty_slice(scope):
