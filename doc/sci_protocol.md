@@ -110,6 +110,7 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
 | 3 | channelSettings | 3: `SCOPE_writeChannelSettings` | 8: `SCOPE_readChannelSettings` |
 | 4 | dataIndex | 4: `SCOPE_writeDataIndex` | 9: `SCOPE_readDataIndex` |
 | 5 | dataSlice | read-only | 10: `SCOPE_readDataSlice` |
+| 6 | numberOfSlices | read-only | 11: `SCOPE_readNumberOfSlices` |
 
 | Key | Member | Access | Values |
 |---|---|---|---|
@@ -121,8 +122,9 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
 | `0x0231` | channelSettings.channel | R/W | 1 to 16, selects the channel for the next two |
 | `0x0232` | channelSettings.enable | R/W | 0 or 1, only channels that have a probe |
 | `0x0233` | channelSettings.downsampleFactor | R/W | 0 to 65535, 0 = 1 |
-| `0x0240` | dataIndex | R/W | 0 to 255, loads this slice |
+| `0x0240` | dataIndex | R/W | 0 to numberOfSlices - 1, loads this slice |
 | `0x0250`–`0x025F` | dataSlice[0..15] | R | 8 records of 2 words |
+| `0x0260` | numberOfSlices | R | size of the buffer, 256 with `SCOPE_RAM_WORDS` = `0x2000` |
 
 - Settings take effect with the next arm or force. Both clear the buffer.
 - triggerSettings and channelSettings: the C functions are flat and write all
@@ -134,12 +136,16 @@ Key = `0x0200 + 0x10 * IdxOffset + sub`. Each access has its own function in
   three values at once, and a switch in their block selects the one for `sub`.
 - `SCOPE_readDataSlice` returns all 16 values of the slice. A selector in its
   block picks the one for `sub`.
+- To read a recording: wait for idle, read numberOfSlices once, then for each
+  index from 0 write dataIndex and read dataSlice. Stop at a record with ID 0.
+- With less memory, reduce `SCOPE_RAM_WORDS` in `scope/ScopeShared.h` (32 words
+  for each slice) and build both cores. The size of a slice does not change.
 - Before the first write of triggerSettings.channel, level and edge are only
   cached. They read back as 0 until the channel is written.
 - A record is ID (bits 31 to 24) and time stamp (bits 23 to 0, 1.28 µs per
   tick), then the raw value. ID 0 = empty, and everything after it is empty too.
 - All channels cover the same time span: the recording ends when the buffer
-  (2048 records) is full. A channel with downsample factor N stores 1/N of the
+  (8 records for each slice) is full. A channel with downsample factor N stores 1/N of the
   records of a channel with factor 1.
 - The state returns to idle when the recording is done. The data can then be
   read repeatedly until the next arm or force.

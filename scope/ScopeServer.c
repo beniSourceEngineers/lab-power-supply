@@ -198,6 +198,12 @@ uint16_t SCOPE_readDataIndex(uint32_t *value)
     return SCOPE_OK;
 }
 
+uint16_t SCOPE_readNumberOfSlices(uint32_t *value)
+{
+    *value = SCOPE_NUM_SLICES;
+    return SCOPE_OK;
+}
+
 uint16_t SCOPE_readDataSlice(uint32_t *value)
 {
     uint16_t i;

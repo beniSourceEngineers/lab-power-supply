@@ -11,7 +11,7 @@ from labpsu_sci.scope_monitor import (
     TriggerState,
     main,
 )
-from labpsu_sci.simulator import SimulatedPort
+from labpsu_sci.simulator import SimulatedPort, SimulatedScope
 
 
 @pytest.fixture
@@ -45,6 +45,16 @@ def test_recording_fills_the_buffer(scope):
     scope.force()
     scope.wait_until_idle(timeout=2.0)
     assert len(scope.download()) == 2048
+
+
+@pytest.mark.parametrize("records", [2048, 1024, 96])
+def test_download_reads_the_number_of_slices_from_the_firmware(scope, monkeypatch, records):
+    monkeypatch.setattr(SimulatedScope, "RECORDS", records)
+    scope.set_channel(1)
+    scope.force()
+    scope.wait_until_idle(timeout=2.0)
+    assert scope.number_of_slices() == records // 8
+    assert len(scope.download()) == records
 
 
 def test_download_stops_at_the_first_empty_slice(scope):

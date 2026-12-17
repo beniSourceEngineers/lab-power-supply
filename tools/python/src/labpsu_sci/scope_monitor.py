@@ -36,9 +36,9 @@ KEY_CHANNEL_ENABLE = 0x0232
 KEY_CHANNEL_DOWNSAMPLE = 0x0233
 KEY_DATA_INDEX = 0x0240
 KEY_DATA_SLICE = 0x0250
+KEY_NUMBER_OF_SLICES = 0x0260
 
 SLICE_WORDS = 16
-NUM_SLICES = 256
 NUM_CHANNELS = 16
 SLICES_PER_BATCH = 8
 TICK_SECONDS = 256 / 200e6  # time stamp: IPC counter (200 MHz) >> 8
@@ -141,10 +141,15 @@ class ScopeMonitor:
         """One data slice: 16 words, 8 pairs of ID/time stamp and value."""
         return self._read_slices([index])[0]
 
+    def number_of_slices(self) -> int:
+        """Size of the buffer in slices, depends on the memory of the firmware."""
+        return self._read(KEY_NUMBER_OF_SLICES)
+
     def slices(self) -> Iterator[list[int]]:
         """All slices with data, one by one. The buffer is filled from the start."""
-        for first in range(0, NUM_SLICES, SLICES_PER_BATCH):
-            for words in self._read_slices(range(first, min(first + SLICES_PER_BATCH, NUM_SLICES))):
+        count = self.number_of_slices()
+        for first in range(0, count, SLICES_PER_BATCH):
+            for words in self._read_slices(range(first, min(first + SLICES_PER_BATCH, count))):
                 if words[0] >> 24 == 0:
                     return
                 yield words

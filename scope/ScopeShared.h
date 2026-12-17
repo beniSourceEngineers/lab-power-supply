@@ -8,7 +8,8 @@
 #include <stdint.h>
 
 /* GS7 and GS8, owned by CPU1 (MW_F2837xD_MemoryMap.h). Keep the address equal
- * to ScopeRam.cmd. Sizes are in 16-bit words. */
+ * to ScopeRam.cmd. Sizes are in 16-bit words. SCOPE_RAM_WORDS is a multiple of
+ * 32 (one slice) and can be reduced. Build both cores after a change. */
 #define SCOPE_RAM_ADDR       0x013000UL
 #define SCOPE_RAM_WORDS      0x2000U
 #define SCOPE_NUM_RECORDS    (SCOPE_RAM_WORDS / 4U)

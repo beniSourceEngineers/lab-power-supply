@@ -36,6 +36,9 @@ uint16_t SCOPE_writeChannelSettings(uint32_t channel, uint32_t enable, uint32_t 
 /* Settings of the last channel written, channel 1 after start-up. */
 uint16_t SCOPE_readChannelSettings(uint32_t *channel, uint32_t *enable, uint32_t *downsampleValue);
 
+/* Number of slices in the buffer: dataIndex is 0 to this number minus 1. */
+uint16_t SCOPE_readNumberOfSlices(uint32_t *value);
+
 /* Writing loads this slice. */
 uint16_t SCOPE_writeDataIndex(uint32_t value);
 uint16_t SCOPE_readDataIndex(uint32_t *value);

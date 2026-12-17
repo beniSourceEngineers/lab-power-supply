@@ -246,6 +246,13 @@ TEST_F(ScopeServerTest, RejectsValuesOutOfRange) {
     EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(0x10000U));
 }
 
+TEST_F(ScopeServerTest, NumberOfSlicesIsTheLimitOfTheDataIndex) {
+    const uint32_t slices = read(SCOPE_readNumberOfSlices);
+    EXPECT_EQ(SCOPE_NUM_SLICES, slices);
+    EXPECT_EQ(SCOPE_OK, SCOPE_writeDataIndex(slices - 1U));
+    EXPECT_EQ(SCOPE_ERR_RANGE, SCOPE_writeDataIndex(slices));
+}
+
 TEST_F(ScopeServerTest, RejectedDataIndexKeepsTheSlice) {
     scopeRam[0].head = 0x02000001U;
     ASSERT_EQ(SCOPE_OK, SCOPE_writeDataIndex(0U));
